@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.2.0...commander_tournament_core-v2.3.0) (2026-11-28)
+
+
+### Features
+
+* Momentum-based K-values ([#235](https://github.com/LittleTealeaf/commander-tournament/issues/235)) ([52b1770](https://github.com/LittleTealeaf/commander-tournament/commit/52b1770030768c2b551d04518ca55ee20a94807b))
+
 ## [2.2.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.1.1...commander_tournament_core-v2.2.0) (2026-11-27)
 
 
