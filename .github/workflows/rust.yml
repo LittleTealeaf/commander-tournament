@@ -53,7 +53,9 @@ jobs:
         with:
           toolchain: stable
       - name: Run tests
-        run: cargo test --all --verbose
+        run: cargo test --workspace --verbose
+      - name: Run example tests
+        run: cargo test --workspace --examples --verbose
       - name: Build release
         run: cargo build --release --verbose
       - name: Upload release binary

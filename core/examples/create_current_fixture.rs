@@ -10,17 +10,28 @@ use anyhow::{Context, anyhow, bail};
 use backwards_compat::BackwardsCompat;
 use commander_tournament_core::{
     game::{POD_SIZE, entry::GameEntry},
-    player::{PlayerId, color::ColorIdentity, info::PlayerInfo},
+    player::{PlayerId, bracket::Bracket, color::ColorIdentity, info::PlayerInfo},
     tournament::Tournament,
 };
 use itertools::Itertools;
-use rand::{SeedableRng, seq::IndexedRandom};
-use rand_chacha::ChaCha8Rng;
 use ron::ser::PrettyConfig;
+use strum::VariantArray;
 
-const FIXTURE_SEED: u64 = 0x434F_4D4D_414E_4445;
-const PLAYER_COUNT: usize = 35;
-const GAME_COUNT: usize = 100;
+const REPRESENTATIVE_IDENTITIES: [ColorIdentity; 6] = [
+    ColorIdentity::WHITE,
+    ColorIdentity::BLUE,
+    ColorIdentity::BLACK,
+    ColorIdentity::RED,
+    ColorIdentity::GREEN,
+    ColorIdentity::AZORIUS,
+];
+const VARIANT_PLAYER_COUNT: usize = if Bracket::VARIANTS.len() > REPRESENTATIVE_IDENTITIES.len() {
+    Bracket::VARIANTS.len()
+} else {
+    REPRESENTATIVE_IDENTITIES.len()
+};
+const PLAYER_COUNT: usize = 2 + VARIANT_PLAYER_COUNT;
+const GAME_COUNT: usize = POD_SIZE;
 
 const MAKE_FIX_CMD: &str = "make fixture";
 const CARGO_FIX_CMD: &str = "cargo run -p commander_tournament_core --example create_current_fixture";
@@ -288,34 +299,62 @@ fn saves_dir() -> PathBuf {
 /// Builds a deterministic [`Tournament`] without relying on Elo or matchmaking algorithms.
 fn build_fixture_tournament() -> anyhow::Result<Tournament> {
     let mut tourn = Tournament::new();
-    let player_ids = register_players(&mut tourn, PLAYER_COUNT)?;
-    record_deterministic_games(&mut tourn, &player_ids, GAME_COUNT)?;
+    let player_ids = register_players(&mut tourn)?;
+    record_deterministic_games(&mut tourn, &player_ids)?;
     Ok(tourn)
 }
 
-fn register_players(tourn: &mut Tournament, count: usize) -> anyhow::Result<Vec<PlayerId>> {
-    let identities = ColorIdentity::IDENTITIES.iter().cycle().take(count);
-
-    let options = [
+fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
+    const MOXFIELD_OPTIONS: [Option<&str>; 3] = [
         Some("https://moxfield.com/decks/EoWfmyQpRkqeHHs_t52xIw"),
         Some("https://moxfield.com/decks/-6AhFOKbMkKDzXQAULhzGA/playtest"),
         None,
-    ]
-    .into_iter()
-    .flat_map(|moxfield| [true, false].into_iter().map(move |precon| (precon, moxfield)))
-    .flat_map(|(precon, moxfield)| {
-        [true, false]
-            .into_iter()
-            .map(move |archived| (precon, archived, moxfield))
-    })
-    .cycle();
+    ];
+    const DESCRIPTION_OPTIONS: [&str; 2] = ["", "Sample description"];
 
-    let mut player_ids = Vec::with_capacity(count);
-    for (id, (identity, (precon, archived, moxfield))) in identities.zip(options).enumerate() {
+    let mut player_ids = Vec::with_capacity(PLAYER_COUNT);
+
+    // Bookend 0: minimal player with every skippable/optional field omitted.
+    player_ids.push(tourn.register_player(PlayerInfo::new(String::from("0-Minimal")))?);
+
+    // Bookend 1: maximal player with every optional/skippable field populated.
+    let mut maximal = PlayerInfo::new(String::from("1-Maximal"))
+        .with_description(String::from("All fields populated"))
+        .with_color_identity(ColorIdentity::WUBRG)
+        .with_is_precon(true)
+        .with_is_archived(true)
+        .with_bracket(Bracket::VARIANTS.first().copied());
+    if let Some(url) = MOXFIELD_OPTIONS[0] {
+        maximal = maximal.with_moxfield_id(url.to_owned());
+    }
+    player_ids.push(tourn.register_player(maximal)?);
+
+    // Independent per-field coverage across all enum variants and optional/boolean states.
+    let mut identities = REPRESENTATIVE_IDENTITIES.iter().copied().cycle();
+    let mut descriptions = DESCRIPTION_OPTIONS.iter().copied().cycle();
+    let mut moxfields = MOXFIELD_OPTIONS.iter().copied().cycle();
+
+    for idx in 0..VARIANT_PLAYER_COUNT {
+        let id = idx + 2;
+        let identity = identities
+            .next()
+            .ok_or_else(|| anyhow!("Representative identities must not be empty"))?;
+        let description = descriptions
+            .next()
+            .ok_or_else(|| anyhow!("Description options must not be empty"))?;
+        let bracket = Bracket::VARIANTS.get(idx).copied();
+        let precon = idx.is_multiple_of(2);
+        let archived = !idx.is_multiple_of(2);
+        let moxfield = moxfields
+            .next()
+            .ok_or_else(|| anyhow!("Moxfield options must not be empty"))?;
+
         let mut info = PlayerInfo::new(format!("{id}-{identity}"))
-            .with_color_identity(*identity)
+            .with_description(description.to_owned())
+            .with_color_identity(identity)
             .with_is_precon(precon)
-            .with_is_archived(archived);
+            .with_is_archived(archived)
+            .with_bracket(bracket);
 
         if let Some(url) = moxfield {
             info = info.with_moxfield_id(url.to_owned());
@@ -327,22 +366,24 @@ fn register_players(tourn: &mut Tournament, count: usize) -> anyhow::Result<Vec<
     Ok(player_ids)
 }
 
-fn record_deterministic_games(
-    tourn: &mut Tournament,
-    player_ids: &[PlayerId],
-    games: usize,
-) -> anyhow::Result<()> {
-    let mut rng = ChaCha8Rng::seed_from_u64(FIXTURE_SEED);
+fn record_deterministic_games(tourn: &mut Tournament, player_ids: &[PlayerId]) -> anyhow::Result<()> {
+    if player_ids.len() < POD_SIZE {
+        bail!("Not enough players to form a {POD_SIZE}-player pod");
+    }
 
-    for _ in 0..games {
+    for game_idx in 0..GAME_COUNT {
         let players: [PlayerId; POD_SIZE] = player_ids
-            .sample(&mut rng, POD_SIZE)
+            .iter()
             .copied()
+            .cycle()
+            .skip(game_idx * 2)
+            .take(POD_SIZE)
             .next_array()
             .ok_or_else(|| anyhow!("Not enough players to form a {POD_SIZE}-player pod"))?;
-        let winner = *players
-            .choose(&mut rng)
-            .ok_or_else(|| anyhow!("Could not choose a deterministic winner"))?;
+        let winner = players
+            .get(game_idx % POD_SIZE)
+            .copied()
+            .ok_or_else(|| anyhow!("Could not select deterministic winner"))?;
 
         let entry = GameEntry::new(players, winner)?;
         tourn.record_entry(entry)?;
@@ -353,7 +394,10 @@ fn record_deterministic_games(
 
 fn generate_fixture_ron() -> anyhow::Result<String> {
     let tourn = build_fixture_tournament()?;
-    let config = PrettyConfig::new().new_line(String::from("\n"));
+    let config = PrettyConfig::new()
+        .new_line(String::from("\n"))
+        .indentor("")
+        .separator("");
     let ron_data = ron::ser::to_string_pretty(&tourn, config)?;
     Ok(normalize_line_endings(&ron_data))
 }
@@ -678,6 +722,25 @@ mod tests {
         let tourn: Tournament = ron::from_str(&first).expect("generated RON must deserialize cleanly");
         assert_eq!(tourn.players().len(), PLAYER_COUNT, "player count should match");
         assert_eq!(tourn.games().len(), GAME_COUNT, "game count should match");
+
+        let infos: Vec<&PlayerInfo> = tourn.players().values().collect();
+        assert!(infos.iter().any(|p| p.description().is_empty()));
+        assert!(infos.iter().any(|p| !p.description().is_empty()));
+        assert!(infos.iter().any(|p| p.color_identity().is_colorless()));
+        assert!(infos.iter().any(|p| !p.color_identity().is_colorless()));
+        assert!(infos.iter().any(|p| p.moxfield_id().is_none()));
+        assert!(infos.iter().any(|p| p.moxfield_id().is_some()));
+        assert!(infos.iter().any(|p| !p.is_precon()));
+        assert!(infos.iter().any(|p| p.is_precon()));
+        assert!(infos.iter().any(|p| !p.is_archived()));
+        assert!(infos.iter().any(|p| p.is_archived()));
+        assert!(infos.iter().any(|p| p.bracket().is_none()));
+        for &variant in Bracket::VARIANTS {
+            assert!(
+                infos.iter().any(|p| p.bracket() == Some(variant)),
+                "fixture should cover bracket {variant:?}"
+            );
+        }
     }
 
     #[test]
