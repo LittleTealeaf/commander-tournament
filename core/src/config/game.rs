@@ -9,8 +9,8 @@ const DEFAULT: GameConfig = GameConfig {
     calibration_games: 15,
     momentum_alpha: 0.25,
     momentum_k: 18.0,
-    momentum_win_streak: 4,
-    momentum_loss_streak: 7,
+    momentum_wins: 4,
+    momentum_losses: 7,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,17 +29,13 @@ pub struct GameConfig {
     pub base_k: f64,
     pub calibration_games: u32,
     #[serde_inline_default(DEFAULT.initial_elo)]
-    #[serde(rename = "mom_alpha", alias = "momentum_alpha")]
     pub momentum_alpha: f64,
     #[serde_inline_default(DEFAULT.momentum_k)]
-    #[serde(rename = "mom_k", alias = "momentum_k")]
     pub momentum_k: f64,
-    #[serde_inline_default(DEFAULT.momentum_win_streak)]
-    #[serde(rename = "mom_w", alias = "momentum_win_streak")]
-    pub momentum_win_streak: i32,
-    #[serde_inline_default(DEFAULT.momentum_loss_streak)]
-    #[serde(rename = "mom_l", alias = "momentum_loss_streak")]
-    pub momentum_loss_streak: i32,
+    #[serde_inline_default(DEFAULT.momentum_wins)]
+    pub momentum_wins: i32,
+    #[serde_inline_default(DEFAULT.momentum_losses)]
+    pub momentum_losses: i32,
 }
 
 impl Default for GameConfig {

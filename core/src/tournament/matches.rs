@@ -26,10 +26,10 @@ impl Tournament {
         let stats: [&PlayerStats; T] = array::from_fn(|i| self.get_player_or_default_stats(players[i]));
 
         let k: [f64; T] = {
-            let m_ref_loss = (1.0 - 1.0 / T as f64)
-                * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_win_streak));
+            let m_ref_loss =
+                (1.0 - 1.0 / T as f64) * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_wins));
             let m_ref_win =
-                (1.0 / T as f64) * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_loss_streak));
+                (1.0 / T as f64) * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_losses));
             let calibration = config.calibration_games;
 
             array::from_fn(|i| {

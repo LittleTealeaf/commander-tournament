@@ -23,8 +23,8 @@ impl From<&GameConfig> for GameConfigDraft {
             calibration_games: cfg.calibration_games.to_string(),
             momentum_alpha: cfg.momentum_alpha.to_string(),
             momentum_k: cfg.momentum_k.to_string(),
-            momentum_win_streak: cfg.momentum_win_streak.to_string(),
-            momentum_loss_streak: cfg.momentum_loss_streak.to_string(),
+            momentum_win_streak: cfg.momentum_wins.to_string(),
+            momentum_loss_streak: cfg.momentum_losses.to_string(),
         }
     }
 }
@@ -98,8 +98,8 @@ impl GameConfigDraft {
             calibration_games,
             momentum_alpha,
             momentum_k,
-            momentum_win_streak,
-            momentum_loss_streak,
+            momentum_wins: momentum_win_streak,
+            momentum_losses: momentum_loss_streak,
         })
     }
 }

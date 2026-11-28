@@ -83,6 +83,25 @@ jobs:
                     review_id: review.id,
                     message: 'Compatibility fixture check now passes.',
                   });
+
+                  if (review.node_id) {
+                    try {
+                      await github.graphql(
+                        `mutation($subjectId: ID!) {
+                          minimizeComment(input: { subjectId: $subjectId, classifier: RESOLVED }) {
+                            minimizedComment {
+                              isMinimized
+                            }
+                          }
+                        }`,
+                        { subjectId: review.node_id }
+                      );
+                    } catch (minimizeErr) {
+                      core.warning(
+                        `Dismissed review ${review.id}, but failed to minimize it: ${minimizeErr.message}`
+                      );
+                    }
+                  }
                 }
                 return;
               }
