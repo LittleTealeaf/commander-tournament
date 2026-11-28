@@ -323,7 +323,8 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
         .with_color_identity(ColorIdentity::WUBRG)
         .with_is_precon(true)
         .with_is_archived(true)
-        .with_bracket(Bracket::VARIANTS.first().copied());
+        .with_bracket(Bracket::VARIANTS.first().copied())
+        .with_tags(["tag_a", "tag_b"]);
     if let Some(url) = MOXFIELD_OPTIONS[0] {
         maximal = maximal.with_moxfield_id(url.to_owned());
     }
@@ -333,6 +334,11 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
     let mut identities = REPRESENTATIVE_IDENTITIES.iter().copied().cycle();
     let mut descriptions = DESCRIPTION_OPTIONS.iter().copied().cycle();
     let mut moxfields = MOXFIELD_OPTIONS.iter().copied().cycle();
+    let mut tags = ["tag_a", "tag_b", "tag_c"]
+        .into_iter()
+        .map(Some)
+        .chain(core::iter::once(None))
+        .cycle();
 
     for idx in 0..VARIANT_PLAYER_COUNT {
         let id = idx + 2;
@@ -348,13 +354,17 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
         let moxfield = moxfields
             .next()
             .ok_or_else(|| anyhow!("Moxfield options must not be empty"))?;
+        let tag = tags
+            .next()
+            .ok_or_else(|| anyhow!("Tags options must not be empty"))?;
 
         let mut info = PlayerInfo::new(format!("{id}-{identity}"))
             .with_description(description.to_owned())
             .with_color_identity(identity)
             .with_is_precon(precon)
             .with_is_archived(archived)
-            .with_bracket(bracket);
+            .with_bracket(bracket)
+            .with_tags(tag);
 
         if let Some(url) = moxfield {
             info = info.with_moxfield_id(url.to_owned());
