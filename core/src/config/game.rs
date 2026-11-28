@@ -28,7 +28,7 @@ pub struct GameConfig {
     pub initial_k: f64,
     pub base_k: f64,
     pub calibration_games: u32,
-    #[serde_inline_default(DEFAULT.initial_elo)]
+    #[serde_inline_default(DEFAULT.momentum_alpha)]
     pub momentum_alpha: f64,
     #[serde_inline_default(DEFAULT.momentum_k)]
     pub momentum_k: f64,
