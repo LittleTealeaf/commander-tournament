@@ -216,3 +216,146 @@ mod precon {
         assert!(info.is_precon());
     }
 }
+
+mod tags {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn new_starts_with_empty_tags() {
+        let info = PlayerInfo::new("Atraxa".to_owned());
+        assert!(
+            info.tags().is_empty(),
+            "PlayerInfo::new should start with empty tags"
+        );
+        assert!(
+            PLAYER_INFO.tags().is_empty(),
+            "const PLAYER_INFO should start with empty tags"
+        );
+        assert!(
+            PlayerInfo::default().tags().is_empty(),
+            "PlayerInfo::default should start with empty tags"
+        );
+    }
+
+    #[test]
+    fn add_tag_inserts_and_trims_whitespace() {
+        let mut info = PLAYER_INFO;
+        assert!(info.add_tag("Combo"), "adding a valid tag should return true");
+        assert!(
+            info.add_tag("  Stax\t\n ".to_owned()),
+            "adding a tag with surrounding whitespace should return true"
+        );
+        assert_eq!(
+            info.tags(),
+            &BTreeSet::from(["Combo".to_owned(), "Stax".to_owned()]),
+            "tags should contain trimmed values"
+        );
+    }
+
+    #[test]
+    fn add_tag_rejects_empty_and_whitespace_only() {
+        let mut info = PLAYER_INFO;
+        assert!(!info.add_tag(""), "empty tag should be rejected");
+        assert!(!info.add_tag("   "), "spaces-only tag should be rejected");
+        assert!(
+            !info.add_tag("\t\n\r "),
+            "mixed whitespace-only tag should be rejected"
+        );
+        assert!(info.tags().is_empty(), "rejected tags should not be inserted");
+    }
+
+    #[test]
+    fn add_tag_deduplicates_case_insensitively_preserving_first_casing() {
+        let mut info = PLAYER_INFO;
+        assert!(info.add_tag("Graveyard"), "initial tag insertion should succeed");
+        assert!(!info.add_tag("Graveyard"), "exact duplicate should be rejected");
+        assert!(
+            !info.add_tag("graveyard"),
+            "lowercase duplicate should be rejected"
+        );
+        assert!(
+            !info.add_tag("GRAVEYARD"),
+            "uppercase duplicate should be rejected"
+        );
+        assert!(
+            !info.add_tag("  gRaVeYaRd  "),
+            "trimmed case-insensitive duplicate should be rejected"
+        );
+        assert_eq!(
+            info.tags(),
+            &BTreeSet::from(["Graveyard".to_owned()]),
+            "original casing should be preserved"
+        );
+    }
+
+    #[test]
+    fn has_tag_checks_exact_membership() {
+        let info = PLAYER_INFO.with_tags(["Voltron", "Artifacts"]);
+        assert!(info.has_tag("Voltron"), "present tag should return true");
+        assert!(info.has_tag("Artifacts"), "second present tag should return true");
+        assert!(
+            !info.has_tag("voltron"),
+            "different casing should not match has_tag"
+        );
+        assert!(!info.has_tag("Combo"), "absent tag should return false");
+    }
+
+    #[test]
+    fn remove_tag_removes_existing_and_returns_status() {
+        let mut info = PLAYER_INFO.with_tags(["Tribal", "Tokens"]);
+        assert!(
+            info.remove_tag("Tribal"),
+            "removing existing tag should return true"
+        );
+        assert!(!info.has_tag("Tribal"), "removed tag should no longer be present");
+        assert!(
+            !info.remove_tag("Tribal"),
+            "removing already-removed tag should return false"
+        );
+        assert!(
+            !info.remove_tag("tokens"),
+            "removing with mismatched casing should return false"
+        );
+        assert_eq!(
+            info.tags(),
+            &BTreeSet::from(["Tokens".to_owned()]),
+            "unremoved tags should remain intact"
+        );
+    }
+
+    #[test]
+    fn set_tags_replaces_and_normalizes_tags() {
+        let mut info = PLAYER_INFO.with_tags(["OldTag"]);
+        info.set_tags(["  Control  ", "", "   ", "control", "CONTROL", "Ramp", "  ramp\n"]);
+        assert_eq!(
+            info.tags(),
+            &BTreeSet::from(["Control".to_owned(), "Ramp".to_owned()]),
+            "set_tags should clear previous tags and normalize new ones"
+        );
+
+        info.set_tags(Vec::<String>::new());
+        assert!(
+            info.tags().is_empty(),
+            "set_tags with empty iterator should clear all tags"
+        );
+    }
+
+    #[test]
+    fn with_tags_builds_player_info_with_normalized_tags() {
+        let info = PlayerInfo::new("Kinnan".to_owned()).with_tags(["Combo", "  Big Mana ", "combo", ""]);
+        assert_eq!(info.name(), "Kinnan", "with_tags should preserve other fields");
+        assert_eq!(
+            info.tags(),
+            &BTreeSet::from(["Big Mana".to_owned(), "Combo".to_owned()]),
+            "with_tags should normalize and store tags"
+        );
+
+        let cleared = info.with_tags(core::iter::empty::<&str>());
+        assert!(
+            cleared.tags().is_empty(),
+            "with_tags with empty iterator should replace existing tags"
+        );
+    }
+}

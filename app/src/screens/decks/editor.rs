@@ -17,7 +17,7 @@ use nerd_font_symbols::md;
 use strum::VariantArray;
 
 use crate::{
-    components::{DeckPicker, DeckPickerMsg},
+    components::{DeckPicker, DeckPickerMsg, TagEditor, TagEditorMsg},
     fonts::{FONT_BOLD, FONT_SEMIBOLD},
     icons::color_icon,
     style::{self, COLORS},
@@ -32,6 +32,7 @@ pub enum DeckEditorMsg {
     MoxfieldChanged(String),
     TogglePrecon(bool),
     ToggleArchived(bool),
+    TagEditor(TagEditorMsg),
     MergePicker(DeckPickerMsg),
     ConfirmMerge,
     RequestDelete,
@@ -65,6 +66,7 @@ pub struct DeckEditor {
     moxfield_input: String,
     is_precon: bool,
     is_archived: bool,
+    tag_editor: TagEditor,
     merge_picker: DeckPicker,
     confirm_delete: bool,
     error: Option<String>,
@@ -82,6 +84,7 @@ impl DeckEditor {
             moxfield_input: String::new(),
             is_precon: false,
             is_archived: false,
+            tag_editor: TagEditor::new(),
             merge_picker: DeckPicker::all_decks("Search deck to absorb into this deck..."),
             confirm_delete: false,
             error: None,
@@ -101,6 +104,7 @@ impl DeckEditor {
             moxfield_input: info.moxfield_id().cloned().unwrap_or_default(),
             is_precon: info.is_precon(),
             is_archived: info.is_archived(),
+            tag_editor: TagEditor::from_tags(info.tags().clone()),
             merge_picker,
             confirm_delete: false,
             error: None,
@@ -118,7 +122,8 @@ impl DeckEditor {
             .with_color_identity(self.color_identity)
             .with_bracket(self.bracket)
             .with_is_precon(self.is_precon)
-            .with_is_archived(self.is_archived);
+            .with_is_archived(self.is_archived)
+            .with_tags(self.tag_editor.tags().iter().cloned());
 
         let moxfield = self.moxfield_input.trim();
         if moxfield.is_empty() {
@@ -178,6 +183,10 @@ impl Model for DeckEditor {
                 self.is_archived = is_archived;
                 Signal::done()
             }
+            DeckEditorMsg::TagEditor(msg) => {
+                let _ = self.tag_editor.update(msg, context)?;
+                Signal::done()
+            }
             DeckEditorMsg::MergePicker(msg) => {
                 let _ = self.merge_picker.update(msg, context)?;
                 Signal::done()
@@ -220,6 +229,8 @@ impl Model for DeckEditor {
                     self.error = Some(format!("A deck named \"{trimmed_name}\" already exists."));
                     return Signal::done();
                 }
+
+                self.tag_editor.commit_pending(context);
 
                 Signal::out(DeckEditorOut::Save {
                     editing_id: self.editing_id,
@@ -353,6 +364,7 @@ impl Component for DeckEditor {
                 .spacing(12)
                 .align_y(Vertical::Top)
                 .wrap(),
+            self.tag_editor.view(context).map(DeckEditorMsg::TagEditor),
             flags_row,
         ]
         .spacing(12)

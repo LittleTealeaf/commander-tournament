@@ -2,11 +2,14 @@ mod detail;
 mod editor;
 mod list;
 
-use commander_tournament_core::player::{
-    PlayerId,
-    bracket::Bracket,
-    color::{ColorIdentity, MtgColor},
-    info::PlayerInfo,
+use commander_tournament_core::{
+    player::{
+        PlayerId,
+        bracket::Bracket,
+        color::{ColorIdentity, MtgColor},
+        info::PlayerInfo,
+    },
+    tournament::Tournament,
 };
 use iced_tea::{Component, Model, Signal};
 use nerd_font_symbols::md;
@@ -33,6 +36,7 @@ pub struct DecksState {
     color_filter: ColorIdentity,
     color_mode: ColorFilterMode,
     bracket_filter: BracketFilter,
+    tag_filter: TagFilter,
     show_archived: bool,
     precons_only: bool,
     sort_by: DeckSortField,
@@ -51,6 +55,7 @@ impl Default for DecksState {
             color_filter: ColorIdentity::COLORLESS,
             color_mode: ColorFilterMode::Includes,
             bracket_filter: BracketFilter::All,
+            tag_filter: TagFilter::All,
             show_archived: false,
             precons_only: false,
             sort_by: DeckSortField::Elo,
@@ -97,6 +102,25 @@ impl BracketFilter {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, derive_more::Display)]
+pub enum TagFilter {
+    #[default]
+    #[display("All Tags")]
+    All,
+    #[display("{_0}")]
+    Tag(String),
+}
+
+impl TagFilter {
+    fn options(tournament: &Tournament) -> Vec<Self> {
+        let tags = tournament.all_tags();
+        let mut opts = Vec::with_capacity(tags.len() + 1);
+        opts.push(Self::All);
+        opts.extend(tags.into_iter().map(Self::Tag));
+        opts
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::VariantArray, derive_more::Display)]
 pub enum DeckSortField {
     #[display("Sort: Name")]
@@ -122,6 +146,8 @@ pub enum DecksMsg {
     ToggleExactColorMatch,
     #[from(ignore)]
     BracketFilterChanged(BracketFilter),
+    #[from(ignore)]
+    TagFilterChanged(TagFilter),
     #[from(ignore)]
     ToggleShowArchived(bool),
     #[from(ignore)]
@@ -218,6 +244,11 @@ impl Model for DecksState {
                 self.paginator.reset();
                 Signal::done()
             }
+            DecksMsg::TagFilterChanged(filter) => {
+                self.tag_filter = filter;
+                self.paginator.reset();
+                Signal::done()
+            }
             DecksMsg::ToggleShowArchived(show) => {
                 self.show_archived = show;
                 self.paginator.reset();
@@ -246,6 +277,7 @@ impl Model for DecksState {
                 self.color_filter = ColorIdentity::COLORLESS;
                 self.color_mode = ColorFilterMode::Includes;
                 self.bracket_filter = BracketFilter::All;
+                self.tag_filter = TagFilter::All;
                 self.show_archived = false;
                 self.precons_only = false;
                 self.paginator.reset();

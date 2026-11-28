@@ -12,13 +12,15 @@ use nerd_font_symbols::md;
 use strum::VariantArray;
 
 use crate::{
-    components::{empty_card, mana_pips, pill},
+    components::{empty_card, mana_pips, pill, tag_pill},
     fonts::{FONT_BOLD, FONT_SEMIBOLD},
     icons::{color_icon, colorless_icon},
     style::{self, COLORS, bracket_accent},
 };
 
-use super::{BracketFilter, ColorFilterMode, DeckSortField, DecksMsg, DecksState, editor::DeckEditor};
+use super::{
+    BracketFilter, ColorFilterMode, DeckSortField, DecksMsg, DecksState, TagFilter, editor::DeckEditor,
+};
 
 pub(super) fn render_decks_list<'a>(
     state: &'a DecksState,
@@ -34,7 +36,7 @@ pub(super) fn render_decks_list<'a>(
 
     sort_players(&mut players, state.sort_by, state.sort_asc);
 
-    let toolbar = render_toolbar(state, players.len(), total_decks);
+    let toolbar = render_toolbar(state, tournament, players.len(), total_decks);
 
     let mut layout = column![toolbar].spacing(16).width(Length::Fill);
 
@@ -80,7 +82,7 @@ pub(super) fn render_decks_list<'a>(
         empty_card(
             md::MD_MAGNIFY,
             "No matching decks found",
-            "Try clearing or adjusting your search, color, bracket, or archive filters.",
+            "Try clearing or adjusting your search, color, bracket, tag, or archive filters.",
             Some(
                 button(text("Clear Filters").size(13))
                     .padding([8, 14])
@@ -136,6 +138,12 @@ fn matches_filters(state: &DecksState, player: &RegisteredPlayer<'_>, search_low
         }
     }
 
+    if let TagFilter::Tag(tag) = &state.tag_filter
+        && !info.has_tag(tag)
+    {
+        return false;
+    }
+
     match state.color_mode {
         ColorFilterMode::ColorlessOnly => {
             if !info.color_identity().is_colorless() {
@@ -159,7 +167,11 @@ fn matches_filters(state: &DecksState, player: &RegisteredPlayer<'_>, search_low
     if !search_lower.is_empty() {
         let name_match = info.display_name().to_lowercase().contains(search_lower);
         let desc_match = info.description().to_lowercase().contains(search_lower);
-        if !name_match && !desc_match {
+        let tag_match = info
+            .tags()
+            .iter()
+            .any(|t| t.to_lowercase().contains(search_lower));
+        if !name_match && !desc_match && !tag_match {
             return false;
         }
     }
@@ -185,8 +197,13 @@ fn sort_players(players: &mut [RegisteredPlayer<'_>], field: DeckSortField, asc:
     });
 }
 
-fn render_toolbar(state: &DecksState, shown_count: usize, total_count: usize) -> iced::Element<'_, DecksMsg> {
-    let search_box = text_input("Search decks or descriptions...", &state.search)
+fn render_toolbar<'a>(
+    state: &'a DecksState,
+    tournament: &'a Tournament,
+    shown_count: usize,
+    total_count: usize,
+) -> iced::Element<'a, DecksMsg> {
+    let search_box = text_input("Search decks, descriptions, or tags...", &state.search)
         .on_input(DecksMsg::SearchChanged)
         .size(13)
         .padding([8, 12])
@@ -200,6 +217,15 @@ fn render_toolbar(state: &DecksState, shown_count: usize, total_count: usize) ->
     )
     .text_size(13)
     .width(Length::Fixed(180.0))
+    .padding([8, 12]);
+
+    let tag_picker = pick_list(
+        TagFilter::options(tournament),
+        Some(state.tag_filter.clone()),
+        DecksMsg::TagFilterChanged,
+    )
+    .text_size(13)
+    .width(Length::Fixed(160.0))
     .padding([8, 12]);
 
     let sort_picker = pick_list(
@@ -236,6 +262,7 @@ fn render_toolbar(state: &DecksState, shown_count: usize, total_count: usize) ->
     let top_row = row![
         search_box,
         bracket_picker,
+        tag_picker,
         sort_picker,
         sort_dir_btn,
         space::horizontal(),
@@ -352,6 +379,16 @@ fn render_deck_row(player: RegisteredPlayer<'_>, is_editing: bool) -> iced::Elem
 
     if !info.description().is_empty() {
         info_col = info_col.push(text(info.description().clone()).size(12).color(COLORS.subtext0));
+    }
+
+    if !info.tags().is_empty() {
+        let tags_row = info
+            .tags()
+            .iter()
+            .fold(row![].spacing(6).align_y(Vertical::Center), |r, tag| {
+                r.push(tag_pill(tag.as_str()))
+            });
+        info_col = info_col.push(tags_row.wrap());
     }
 
     let wr_text = stats

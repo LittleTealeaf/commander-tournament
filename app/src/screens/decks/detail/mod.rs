@@ -13,7 +13,7 @@ use nerd_font_symbols::md;
 use strum::VariantArray;
 
 use crate::{
-    components::{Paginator, mana_pips, pill},
+    components::{Paginator, mana_pips, pill, tag_pill},
     fonts::{FONT_BOLD, FONT_MEDIUM},
     style::{self, COLORS, bracket_accent},
 };
@@ -157,6 +157,16 @@ fn render_detail_header(player: RegisteredPlayer<'_>) -> Element<'_, DecksMsg> {
 
     if !info.description().is_empty() {
         title_block = title_block.push(text(info.description().clone()).size(13).color(COLORS.subtext1));
+    }
+
+    if !info.tags().is_empty() {
+        let tags_row = info
+            .tags()
+            .iter()
+            .fold(row![].spacing(6).align_y(Vertical::Center), |r, tag| {
+                r.push(tag_pill(tag.as_str()))
+            });
+        title_block = title_block.push(tags_row.wrap());
     }
 
     container(

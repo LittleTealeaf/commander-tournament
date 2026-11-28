@@ -54,7 +54,11 @@ pub(super) fn render_leaderboard<'a>(
             if !search_lower.is_empty() {
                 let name_ok = info.display_name().to_lowercase().contains(&search_lower);
                 let desc_ok = info.description().to_lowercase().contains(&search_lower);
-                if !name_ok && !desc_ok {
+                let tag_ok = info
+                    .tags()
+                    .iter()
+                    .any(|t| t.to_lowercase().contains(&search_lower));
+                if !name_ok && !desc_ok && !tag_ok {
                     return false;
                 }
             }
