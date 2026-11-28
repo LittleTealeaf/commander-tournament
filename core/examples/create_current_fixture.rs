@@ -334,11 +334,8 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
     let mut identities = REPRESENTATIVE_IDENTITIES.iter().copied().cycle();
     let mut descriptions = DESCRIPTION_OPTIONS.iter().copied().cycle();
     let mut moxfields = MOXFIELD_OPTIONS.iter().copied().cycle();
-    let mut tags = ["tag_a", "tag_b", "tag_c"]
-        .into_iter()
-        .map(Some)
-        .chain(core::iter::once(None))
-        .cycle();
+
+    let mut tags = (0..3).map(|i| (i % 2 == 0).then(|| format!("t{i}"))).cycle();
 
     for idx in 0..VARIANT_PLAYER_COUNT {
         let id = idx + 2;

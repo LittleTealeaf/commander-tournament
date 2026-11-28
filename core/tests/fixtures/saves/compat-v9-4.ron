@@ -26,7 +26,7 @@ m:Some("EoWfmyQpRkqeHHs_t52xIw"),
 pc:true,
 b:Some(r#1),
 t:[
-"tag_a",
+"t0",
 ],
 )),
 (3,(
@@ -36,9 +36,6 @@ i:2,
 m:Some("-6AhFOKbMkKDzXQAULhzGA"),
 ar:true,
 b:Some(r#2),
-t:[
-"tag_b",
-],
 )),
 (4,(
 n:"4-Black",
@@ -46,7 +43,7 @@ i:4,
 pc:true,
 b:Some(r#3),
 t:[
-"tag_c",
+"t2",
 ],
 )),
 (5,(
@@ -56,6 +53,9 @@ i:8,
 m:Some("EoWfmyQpRkqeHHs_t52xIw"),
 ar:true,
 b:Some(r#4),
+t:[
+"t0",
+],
 )),
 (6,(
 n:"6-Green",
@@ -63,9 +63,6 @@ i:16,
 m:Some("-6AhFOKbMkKDzXQAULhzGA"),
 pc:true,
 b:Some(r#5),
-t:[
-"tag_a",
-],
 )),
 (7,(
 n:"7-Azorius",
@@ -73,7 +70,7 @@ d:"Sample description",
 i:3,
 ar:true,
 t:[
-"tag_b",
+"t2",
 ],
 )),
 ],
