@@ -142,3 +142,80 @@ fn union_tournaments() {
     assert_eq!(4, tourn.players().len());
     assert_eq!(8, tourn.games().len());
 }
+
+mod tags {
+    use std::collections::BTreeSet;
+
+    use commander_tournament_core::{player::info::PlayerInfo, tournament::Tournament};
+
+    fn tournament_with_tagged_players() -> anyhow::Result<Tournament> {
+        let mut tourn = Tournament::new();
+        tourn.register_player(PlayerInfo::new("Urza".to_owned()).with_tags(["Artifacts", "Combo"]))?;
+        tourn.register_player(PlayerInfo::new("Kinnan".to_owned()).with_tags(["Combo", "Ramp"]))?;
+        tourn.register_player(
+            PlayerInfo::new("Grand Arbiter".to_owned())
+                .with_is_archived(true)
+                .with_tags(["Stax"]),
+        )?;
+        tourn.register_player(PlayerInfo::new("Untagged".to_owned()))?;
+        Ok(tourn)
+    }
+
+    #[test]
+    fn all_tags_empty_on_new_tournament() {
+        let tourn = Tournament::new();
+        assert!(tourn.all_tags().is_empty(), "new tournament should have no tags");
+    }
+
+    #[test]
+    fn all_tags_collects_across_active_and_archived_players() -> anyhow::Result<()> {
+        let tourn = tournament_with_tagged_players()?;
+        let expected = BTreeSet::from([
+            "Artifacts".to_owned(),
+            "Combo".to_owned(),
+            "Ramp".to_owned(),
+            "Stax".to_owned(),
+        ]);
+        assert_eq!(
+            tourn.all_tags(),
+            expected,
+            "all_tags should collect unique sorted tags across all players including archived"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn all_tags_reflects_updates_and_removals() -> anyhow::Result<()> {
+        let mut tourn = tournament_with_tagged_players()?;
+        let urza_id = tourn
+            .get_player_id(&"Urza".to_owned())
+            .ok_or_else(|| anyhow::anyhow!("Urza should be registered"))?;
+        let arbiter_id = tourn
+            .get_player_id(&"Grand Arbiter".to_owned())
+            .ok_or_else(|| anyhow::anyhow!("Grand Arbiter should be registered"))?;
+
+        tourn.update_player_info(&urza_id, |mut info| {
+            info.remove_tag("Artifacts");
+            info.add_tag("Control");
+            info
+        })?;
+        assert_eq!(
+            tourn.all_tags(),
+            BTreeSet::from([
+                "Combo".to_owned(),
+                "Control".to_owned(),
+                "Ramp".to_owned(),
+                "Stax".to_owned(),
+            ]),
+            "all_tags should reflect tag additions and removals after player update"
+        );
+
+        tourn.unregister_player(arbiter_id)?;
+        assert_eq!(
+            tourn.all_tags(),
+            BTreeSet::from(["Combo".to_owned(), "Control".to_owned(), "Ramp".to_owned(),]),
+            "all_tags should no longer include tags unique to an unregistered player"
+        );
+        Ok(())
+    }
+}

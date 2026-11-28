@@ -1,5 +1,5 @@
 use core::convert::Into;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::{
     error::TournamentError,
@@ -20,6 +20,14 @@ impl Tournament {
     #[must_use]
     pub const fn players(&self) -> &HashMap<PlayerId, PlayerInfo> {
         &self.players
+    }
+
+    #[must_use]
+    pub fn all_tags(&self) -> BTreeSet<String> {
+        self.players
+            .values()
+            .flat_map(|info| info.tags().iter().cloned())
+            .collect()
     }
 
     #[must_use]

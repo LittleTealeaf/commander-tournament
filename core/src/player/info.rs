@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::player::{
     bracket::Bracket,
     color::{ColorIdentity, MtgColor},
@@ -58,6 +60,14 @@ pub struct PlayerInfo {
     )]
     #[getset(get_copy = "pub", set = "pub", set_with = "pub")]
     bracket: Option<Bracket>,
+    #[serde(
+        skip_serializing_if = "BTreeSet::is_empty",
+        default,
+        rename = "t",
+        alias = "tags"
+    )]
+    #[getset(get = "pub")]
+    tags: BTreeSet<String>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref, reason = "Serialization reference")]
@@ -86,6 +96,7 @@ impl PlayerInfo {
             is_precon: false,
             is_archived: false,
             bracket: None,
+            tags: BTreeSet::new(),
         }
     }
 
@@ -147,6 +158,57 @@ impl PlayerInfo {
         } else {
             self.color_identity.add_color(color);
         }
+    }
+
+    pub fn add_tag<S>(&mut self, tag: S) -> bool
+    where
+        S: Into<String>,
+    {
+        let tag = tag.into();
+        let trimmed = tag.trim();
+        if trimmed.is_empty()
+            || self
+                .tags
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(trimmed))
+        {
+            return false;
+        }
+        if trimmed.len() == tag.len() {
+            self.tags.insert(tag)
+        } else {
+            self.tags.insert(trimmed.to_owned())
+        }
+    }
+
+    pub fn remove_tag(&mut self, tag: &str) -> bool {
+        self.tags.remove(tag)
+    }
+
+    #[must_use]
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.contains(tag)
+    }
+
+    pub fn set_tags<I, S>(&mut self, tags: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.tags.clear();
+        for tag in tags {
+            self.add_tag(tag);
+        }
+    }
+
+    #[must_use]
+    pub fn with_tags<I, S>(mut self, tags: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.set_tags(tags);
+        self
     }
 
     #[must_use]
