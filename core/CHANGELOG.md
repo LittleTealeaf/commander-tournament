@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.3.1...commander_tournament_core-v2.4.0) (2026-11-28)
+
+
+### Features
+
+* Deck Tags ([#242](https://github.com/LittleTealeaf/commander-tournament/issues/242)) ([014e276](https://github.com/LittleTealeaf/commander-tournament/commit/014e276a6d9f376dc598f738c37c0a2cc36d95c9))
+
 ## [2.3.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.3.0...commander_tournament_core-v2.3.1) (2026-11-28)
 
 
