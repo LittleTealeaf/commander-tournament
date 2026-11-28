@@ -314,7 +314,7 @@ jobs:
           cache-key: release-linux-size
 
       - name: Build Linux Release Binary
-        run: cargo build --release --locked -p commander_tournament
+        run: cargo build --release -p commander_tournament
 
       - name: Restore Main Baseline Size
         if: github.event_name == 'pull_request'

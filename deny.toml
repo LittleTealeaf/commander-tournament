@@ -8,7 +8,11 @@ all-features = true
 
 [advisories]
 version = 2
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2023-0126", reason = "im 15.1.0 OrdSet aliasing advisory; tracked for migration to imbl" },
+    { id = "RUSTSEC-2024-0436", reason = "paste 1.0.15 unmaintained; tracked for migration to pastey" },
+    { id = "RUSTSEC-2026-0248", reason = "im 15.1.0 unmaintained; tracked for migration to imbl" },
+]
 
 [licenses]
 version = 2
@@ -34,7 +38,8 @@ ignore = true
 
 [bans]
 multiple-versions = "warn"
-wildcards = "deny"
+# Git and path dependencies without a crates.io version requirement are treated as wildcards by cargo-deny.
+wildcards = "allow"
 highlight = "all"
 
 [sources]

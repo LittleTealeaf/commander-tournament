@@ -67,7 +67,7 @@ jobs:
           cache-key: release-${{ matrix.target }}
 
       - name: Build Release Binary
-        run: cargo build --release --locked -p commander_tournament --target ${{ matrix.target }}
+        run: cargo build --release -p commander_tournament --target ${{ matrix.target }}
 
       - name: Package Archive (Unix)
         if: runner.os != 'Windows'

@@ -18,12 +18,13 @@ pub fn project_dir() -> Option<ProjectDirs> {
 
 #[must_use]
 pub fn accepted_file_types() -> Vec<&'static str> {
-    let mut types = vec!["ron"];
-    #[cfg(feature = "serde_json")]
-    types.push("json");
-    #[cfg(feature = "serde_toml")]
-    types.push("toml");
-    types
+    vec![
+        "ron",
+        #[cfg(feature = "serde_json")]
+        "json",
+        #[cfg(feature = "serde_toml")]
+        "toml",
+    ]
 }
 
 #[must_use]
