@@ -26,10 +26,12 @@ impl Tournament {
         let stats: [&PlayerStats; T] = array::from_fn(|i| self.get_player_or_default_stats(players[i]));
 
         let k: [f64; T] = {
-            let m_ref_loss =
-                (1.0 - 1.0 / T as f64) * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_wins));
-            let m_ref_win =
-                (1.0 / T as f64) * (1.0 - (1.0 - config.momentum_alpha).powi(config.momentum_losses));
+            let alpha = config.momentum_alpha.clamp(0.0, 1.0);
+            let p_even = 1.0 / T as f64;
+            let decay = 1.0 - alpha;
+
+            let m_ref_win = (1.0 - p_even) * (1.0 - decay.powi(config.momentum_wins));
+            let m_ref_loss = p_even * (1.0 - decay.powi(config.momentum_losses));
             let calibration = config.calibration_games;
 
             array::from_fn(|i| {
