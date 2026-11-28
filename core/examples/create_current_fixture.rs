@@ -353,7 +353,10 @@ fn record_deterministic_games(
 
 fn generate_fixture_ron() -> anyhow::Result<String> {
     let tourn = build_fixture_tournament()?;
-    let config = PrettyConfig::new().new_line(String::from("\n"));
+    let config = PrettyConfig::new()
+        .new_line(String::from("\n"))
+        .indentor("")
+        .separator("");
     let ron_data = ron::ser::to_string_pretty(&tourn, config)?;
     Ok(normalize_line_endings(&ron_data))
 }
