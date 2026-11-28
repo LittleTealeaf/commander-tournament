@@ -1,0 +1,478 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - "**.md"
+      - "!**/CHANGELOG.md"
+      - "LICENSE"
+  pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "**.md"
+      - "!**/CHANGELOG.md"
+      - "LICENSE"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Filter Changed Paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            core:
+              - 'core/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          components: rustfmt
+      - name: Check Formatting
+        uses: actions-rust-lang/rustfmt@4066006ec54a31931b9b1fddfd38f2fdf2d27143 # v1.0.0
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Clippy
+        uses: LittleTealeaf/github-actions/cargo-clippy@18ab758355cd975760e8a19c4b519a1743aa5b75 # v1.0.0
+
+  compat-fixture:
+    name: Compat Fixture Check
+    needs: [changes]
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.core == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Fetch Base Branch
+        if: github.event_name == 'pull_request'
+        run: git fetch origin "${{ github.base_ref }}"
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          toolchain: stable
+          cache-key: compat-fixture
+
+      - name: Verify Compatibility Fixtures
+        id: fixture_check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            cargo run -p commander_tournament_core --example create_current_fixture -- \
+              --check --base "origin/${{ github.base_ref }}" 2>&1 | tee "$RUNNER_TEMP/fixture-check.log"
+          else
+            cargo run -p commander_tournament_core --example create_current_fixture -- \
+              --check 2>&1 | tee "$RUNNER_TEMP/fixture-check.log"
+          fi
+
+      - name: Manage PR Review
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const MARKER = '<!-- compat-fixture-check -->';
+            const { owner, repo } = context.repo;
+            const pull_number = context.payload.pull_request.number;
+            const passed = '${{ steps.fixture_check.outcome }}' === 'success';
+
+            try {
+              const reviews = await github.paginate(github.rest.pulls.listReviews, {
+                owner,
+                repo,
+                pull_number,
+                per_page: 100,
+              });
+
+              const activeBotReviews = reviews.filter(
+                (r) =>
+                  r.state === 'CHANGES_REQUESTED' &&
+                  typeof r.body === 'string' &&
+                  r.body.includes(MARKER)
+              );
+
+              if (passed) {
+                for (const review of activeBotReviews) {
+                  await github.rest.pulls.dismissReview({
+                    owner,
+                    repo,
+                    pull_number,
+                    review_id: review.id,
+                    message: 'Compatibility fixture check now passes.',
+                  });
+
+                  if (review.node_id) {
+                    try {
+                      await github.graphql(
+                        `mutation($subjectId: ID!) {
+                          minimizeComment(input: { subjectId: $subjectId, classifier: RESOLVED }) {
+                            minimizedComment {
+                              isMinimized
+                            }
+                          }
+                        }`,
+                        { subjectId: review.node_id }
+                      );
+                    } catch (minimizeErr) {
+                      core.warning(
+                        `Dismissed review ${review.id}, but failed to minimize it: ${minimizeErr.message}`
+                      );
+                    }
+                  }
+                }
+                return;
+              }
+
+              const logPath = path.join(process.env.RUNNER_TEMP || '/tmp', 'fixture-check.log');
+              let logOutput = '';
+              try {
+                logOutput = fs.readFileSync(logPath, 'utf8').trim();
+              } catch (_) {
+                logOutput = 'Check failed without captured log output.';
+              }
+
+              if (logOutput.length > 4000) {
+                logOutput = logOutput.slice(-4000);
+              }
+
+              const body = [
+                MARKER,
+                '### Compatibility Fixture Check Failed',
+                '',
+                'This PR requires an updated or cleaned-up serialized compatibility fixture under `core/tests/fixtures/saves/`.',
+                '',
+                '```text',
+                logOutput,
+                '```',
+                '',
+                'Run one of the following locally and commit the result:',
+                '```bash',
+                'make fixture',
+                '# or',
+                'cargo run -p commander_tournament_core --example create_current_fixture',
+                '```',
+              ].join('\n');
+
+              if (activeBotReviews.length > 0) {
+                const latest = activeBotReviews[activeBotReviews.length - 1];
+                if (latest.body !== body) {
+                  await github.rest.pulls.updateReview({
+                    owner,
+                    repo,
+                    pull_number,
+                    review_id: latest.id,
+                    body,
+                  });
+                }
+              } else {
+                await github.rest.pulls.createReview({
+                  owner,
+                  repo,
+                  pull_number,
+                  event: 'REQUEST_CHANGES',
+                  body,
+                });
+              }
+            } catch (err) {
+              if (err && err.status === 403) {
+                core.warning(
+                  'Unable to create or update PR review due to insufficient GITHUB_TOKEN permissions (e.g. fork PR).'
+                );
+              } else {
+                throw err;
+              }
+            }
+
+      - name: Enforce Fixture Check Status
+        if: steps.fixture_check.outcome != 'success'
+        run: exit 1
+
+  feature-check:
+    name: Feature Matrix Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          toolchain: stable
+          cache-key: feature-check
+      - name: Check commander_tournament_core feature combinations
+        run: |
+          cargo check -p commander_tournament_core --no-default-features
+          cargo check -p commander_tournament_core --features tsv
+          cargo check -p commander_tournament_core --all-features --all-targets
+      - name: Check commander_tournament feature combinations
+        run: |
+          cargo check -p commander_tournament --no-default-features
+          cargo check -p commander_tournament --no-default-features --features serde_json
+          cargo check -p commander_tournament --no-default-features --features serde_toml
+          cargo check -p commander_tournament --all-features --all-targets
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          toolchain: stable
+          cache-key: test-${{ matrix.os }}
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@18101caa61cb89118e2ee749786f33c6d1f8a8cb # v2.90.9
+        with:
+          tool: nextest
+      - name: Run Workspace & Example Tests
+        run: cargo nextest run --workspace --all-targets
+      - name: Run Doctests
+        run: cargo test --workspace --doc
+
+  coverage:
+    name: Coverage (${{ matrix.workspace }})
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [commander_tournament, commander_tournament_core]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          cache-key: coverage-${{ matrix.workspace }}
+      - name: Run Cargo Test Coverage
+        uses: LittleTealeaf/github-actions/cargo-test-coverage@18ab758355cd975760e8a19c4b519a1743aa5b75 # v1.0.0
+        with:
+          workspace: ${{ matrix.workspace }}
+
+  binary-size:
+    name: Binary Size (Linux Release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          toolchain: stable
+          cache-key: release-linux-size
+
+      - name: Build Linux Release Binary
+        run: cargo build --release --locked -p commander_tournament
+
+      - name: Restore Main Baseline Size
+        if: github.event_name == 'pull_request'
+        id: restore_baseline
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-binary-size
+          key: binary-size-linux-pr-${{ github.sha }}
+          restore-keys: |
+            binary-size-linux-main-
+
+      - name: Measure Binary Size
+        id: measure
+        shell: bash
+        run: |
+          BIN="target/release/commander-tournament"
+          BYTES="$(stat -c%s "$BIN")"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+
+          mkdir -p .ci-binary-size
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            cat > .ci-binary-size/baseline.json <<EOF
+          {"bytes": $BYTES, "sha": "${{ github.sha }}"}
+          EOF
+          fi
+
+          MB="$(awk -v b="$BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          {
+            echo "## Linux Release Binary Size"
+            echo ""
+            echo "| Binary | Size |"
+            echo "| :--- | ---: |"
+            echo "| \`commander-tournament\` | **$MB** ($BYTES bytes) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save Main Baseline Size
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-binary-size
+          key: binary-size-linux-main-${{ github.sha }}
+
+      - name: Comment Binary Size Comparison on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CURRENT_BYTES: ${{ steps.measure.outputs.bytes }}
+        with:
+          script: |
+            const fs = require('fs');
+            const MARKER = '<!-- binary-size-comparison -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const currentBytes = Number(process.env.CURRENT_BYTES);
+
+            const fmtMB = (b) => `${(b / 1048576).toFixed(2)} MB`;
+            const fmtDelta = (d) => {
+              const sign = d > 0 ? '+' : d < 0 ? '-' : '';
+              const abs = Math.abs(d);
+              const kb = (abs / 1024).toFixed(1);
+              return `${sign}${kb} KB (${sign}${abs} B)`;
+            };
+
+            let baseline = null;
+            try {
+              baseline = JSON.parse(fs.readFileSync('.ci-binary-size/baseline.json', 'utf8'));
+            } catch (_) {
+              baseline = null;
+            }
+
+            let rows;
+            if (baseline && typeof baseline.bytes === 'number') {
+              const diff = currentBytes - baseline.bytes;
+              const pct = baseline.bytes > 0 ? ((diff / baseline.bytes) * 100).toFixed(2) : '0.00';
+              const icon = diff > 0 ? '🔺' : diff < 0 ? '🔽' : '➖';
+              const shortSha = (baseline.sha || '').slice(0, 7) || 'main';
+              rows = [
+                '| Binary | `main` (`' + shortSha + '`) | PR | Delta |',
+                '| :--- | ---: | ---: | ---: |',
+                `| \`commander-tournament\` (linux-x86_64) | ${fmtMB(baseline.bytes)} | **${fmtMB(currentBytes)}** | ${icon} ${fmtDelta(diff)} (${diff > 0 ? '+' : ''}${pct}%) |`,
+              ];
+            } else {
+              rows = [
+                '| Binary | PR Size | Baseline |',
+                '| :--- | ---: | :--- |',
+                `| \`commander-tournament\` (linux-x86_64) | **${fmtMB(currentBytes)}** (${currentBytes} bytes) | _No \`main\` baseline cached yet_ |`,
+              ];
+            }
+
+            const body = [
+              MARKER,
+              '### Release Binary Size Comparison',
+              '',
+              ...rows,
+            ].join('\n');
+
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number,
+                per_page: 100,
+              });
+
+              const existing = comments.find(
+                (c) => typeof c.body === 'string' && c.body.includes(MARKER)
+              );
+
+              if (existing) {
+                if (existing.body !== body) {
+                  await github.rest.issues.updateComment({
+                    owner,
+                    repo,
+                    comment_id: existing.id,
+                    body,
+                  });
+                }
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number,
+                  body,
+                });
+              }
+            } catch (err) {
+              if (err && err.status === 403) {
+                core.warning(
+                  'Unable to post binary size comment due to insufficient GITHUB_TOKEN permissions (e.g. fork PR).'
+                );
+              } else {
+                throw err;
+              }
+            }
+
+  ci-gate:
+    name: CI Gate
+    needs:
+      - fmt
+      - clippy
+      - compat-fixture
+      - feature-check
+      - test
+      - coverage
+      - binary-size
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify All Required Jobs Passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          python3 -c '
+          import json, os, sys
+          results = json.loads(os.environ["RESULTS"])
+          bad = [r for r in results if r not in ("success", "skipped")]
+          if bad:
+              print("Failed or cancelled job results:", bad)
+              sys.exit(1)
+          print("All CI jobs passed or were cleanly skipped.")
+          '
