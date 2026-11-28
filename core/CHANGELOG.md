@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.3.0...commander_tournament_core-v2.3.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* alpha defaults to actual alpha ([#237](https://github.com/LittleTealeaf/commander-tournament/issues/237)) ([a9e6d77](https://github.com/LittleTealeaf/commander-tournament/commit/a9e6d774ff32512c19179afd9bcd328d6b87f3d5))
+
 ## [2.3.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.2.0...commander_tournament_core-v2.3.0) (2026-11-28)
 
 
