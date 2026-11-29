@@ -34,8 +34,7 @@ pub struct AppState {
 #[backwards_compat(
     tag="ver",
     versions(
-        _: Self,
-        1: Self,
+        _ | 1: Self,
     )
 )]
 struct AppStatePayload {

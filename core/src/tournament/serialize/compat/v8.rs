@@ -11,7 +11,6 @@ use crate::{
 
 #[derive(Debug, serde::Deserialize)]
 struct SerializedPlayerInfo {
-    v: u32,
     #[serde(alias = "players")]
     p: Vec<(PlayerId, PlayerInfo)>,
 }
@@ -19,14 +18,13 @@ struct SerializedPlayerInfo {
 impl FromIterator<(PlayerId, PlayerInfo)> for SerializedPlayerInfo {
     fn from_iter<T: IntoIterator<Item = (PlayerId, PlayerInfo)>>(iter: T) -> Self {
         Self {
-            v: 0,
             p: iter.into_iter().sorted_by_key(|(id, _)| *id).collect(),
         }
     }
 }
 
 impl SerializedPlayerInfo {
-    pub(super) fn value(self) -> HashMap<PlayerId, PlayerInfo> {
+    fn value(self) -> HashMap<PlayerId, PlayerInfo> {
         HashMap::from_iter(self.p)
     }
 }
@@ -45,11 +43,11 @@ pub struct V8Tournament {
 
 impl From<V8Tournament> for SerializedTournament {
     fn from(value: V8Tournament) -> Self {
-        Self::new(
-            value.players.p,
-            value.games,
-            value.game_config,
-            value.matchmaker_config,
-        )
+        Self {
+            players: value.players.p,
+            games: value.games,
+            game_config: value.game_config,
+            matchmaker_config: value.matchmaker_config,
+        }
     }
 }

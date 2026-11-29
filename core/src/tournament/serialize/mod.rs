@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use backwards_compat::backwards_compat;
 use itertools::Itertools;
 
-use self::compat::{V3Tournament, V4Tournament, V5Tournament, V6Tournament, V7Tournament};
+use self::compat::V7Tournament;
 use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     error::TournamentError,
@@ -14,7 +14,7 @@ use crate::{
     tournament::{Tournament, serialize::compat::V8Tournament},
 };
 
-#[derive(Debug, derive_more::Constructor)]
+#[derive(Debug)]
 #[backwards_compat(
     versions(
         _ | 7: V7Tournament => Self,

@@ -44,29 +44,6 @@ impl Default for GameConfig {
     }
 }
 
-#[cfg(feature = "dev")]
-impl GameConfig {
-    #[must_use]
-    pub fn random(seed: usize) -> Self {
-        use rand::{RngExt, SeedableRng};
-        use rand_chacha::ChaCha8Rng;
-
-        let mut rng = ChaCha8Rng::seed_from_u64(seed as u64);
-
-        let base_k = rng.random_range(16.0..32.0);
-        let initial_k = rng.random_range(base_k..64.0);
-
-        Self {
-            initial_elo: rng.random_range(1000.0..2000.0),
-            logistic_scale: rng.random_range(200.0..600.0),
-            initial_k,
-            base_k,
-            calibration_games: rng.random_range(5..30),
-            ..Default::default()
-        }
-    }
-}
-
 #[derive(Debug, serde::Deserialize)]
 struct UnversionedGameConfig {
     #[serde(alias = "starting_elo")]
@@ -77,18 +54,6 @@ struct UnversionedGameConfig {
     calibration_games: u32,
 }
 
-impl Default for UnversionedGameConfig {
-    fn default() -> Self {
-        Self {
-            initial_elo: 1500.0,
-            logistic_scale: 400.0,
-            initial_k: 24.0,
-            base_k: 12.0,
-            calibration_games: 12,
-        }
-    }
-}
-
 impl From<UnversionedGameConfig> for GameConfig {
     fn from(value: UnversionedGameConfig) -> Self {
         Self {
@@ -97,19 +62,7 @@ impl From<UnversionedGameConfig> for GameConfig {
             initial_k: value.initial_k,
             base_k: value.base_k,
             calibration_games: value.calibration_games,
-            ..Default::default()
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn random_config_returns_random() {
-        for i in 0..100 {
-            let _ = GameConfig::random(i);
+            ..DEFAULT
         }
     }
 }

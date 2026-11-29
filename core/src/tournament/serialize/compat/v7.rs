@@ -6,15 +6,94 @@ use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     game::entry::GameEntry,
     player::{PlayerId, info::PlayerInfo},
-    tournament::serialize::{SerializedTournament, V3Tournament, V4Tournament, V5Tournament, V6Tournament},
+    tournament::serialize::SerializedTournament,
     utils::DeserializableMap,
 };
 
 use backwards_compat::backwards_compat;
 
-pub(super) fn player_info_deserialize<'de, D>(
-    deserializer: D,
-) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
+#[derive(Debug)]
+#[backwards_compat(
+    serialize=false,
+    versions(
+        "3" | "4" | "5": PreV6Tournament => Self
+        "6": V6Tournament,
+        "7" | _: Self
+    )
+)]
+pub struct V7Tournament {
+    #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
+    pub players: HashMap<PlayerId, PlayerInfo>,
+    #[serde(alias = "gms")]
+    pub games: Vec<GameEntry>,
+    #[serde(alias = "gc")]
+    pub game_config: GameConfig,
+    #[serde(alias = "mc")]
+    pub matchmaker_config: MatchmakerConfig,
+}
+
+impl From<V7Tournament> for SerializedTournament {
+    fn from(value: V7Tournament) -> Self {
+        Self {
+            players: FromIterator::from_iter(value.players),
+            games: value.games,
+            game_config: value.game_config,
+            matchmaker_config: value.matchmaker_config,
+        }
+    }
+}
+
+// V6 Config
+
+#[derive(Debug, serde::Deserialize)]
+struct V6Tournament {
+    #[serde(alias = "cfg")]
+    config: TournamentConfig,
+    #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
+    players: HashMap<PlayerId, PlayerInfo>,
+    #[serde(alias = "gms")]
+    games: Vec<GameEntry>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct TournamentConfig {
+    game: GameConfig,
+    matchmaker: MatchmakerConfig,
+}
+
+impl From<V6Tournament> for V7Tournament {
+    fn from(value: V6Tournament) -> Self {
+        Self {
+            games: value.games,
+            players: value.players,
+            game_config: value.config.game,
+            matchmaker_config: value.config.matchmaker,
+        }
+    }
+}
+
+// Prior-V6 Configs
+
+#[derive(Debug, serde::Deserialize)]
+struct PreV6Tournament {
+    #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
+    pub players: HashMap<PlayerId, PlayerInfo>,
+    #[serde(alias = "gms")]
+    pub games: Vec<GameEntry>,
+}
+
+impl From<PreV6Tournament> for V7Tournament {
+    fn from(value: PreV6Tournament) -> Self {
+        Self {
+            players: value.players,
+            games: value.games,
+            game_config: GameConfig::default(),
+            matchmaker_config: MatchmakerConfig::default(),
+        }
+    }
+}
+
+pub fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -22,38 +101,4 @@ where
         .into_iter()
         .map(|(id, info)| (PlayerId(id), info))
         .collect())
-}
-
-#[derive(Debug, derive_more::Constructor)]
-#[backwards_compat(
-    serialize=false,
-    versions(
-        _: Self,
-        "3": V3Tournament => "5",
-        "4": V4Tournament,
-        "5": V5Tournament => Self,
-        "6": V6Tournament,
-        "7": Self
-    )
-)]
-pub(in crate::tournament::serialize) struct V7Tournament {
-    #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
-    players: HashMap<PlayerId, PlayerInfo>,
-    #[serde(alias = "gms")]
-    games: Vec<GameEntry>,
-    #[serde(alias = "gc")]
-    game_config: GameConfig,
-    #[serde(alias = "mc")]
-    matchmaker_config: MatchmakerConfig,
-}
-
-impl From<V7Tournament> for SerializedTournament {
-    fn from(value: V7Tournament) -> Self {
-        Self::new(
-            FromIterator::from_iter(value.players),
-            value.games,
-            value.game_config,
-            value.matchmaker_config,
-        )
-    }
 }

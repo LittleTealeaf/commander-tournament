@@ -77,7 +77,8 @@ impl iced_tea::App for ComTourApp {
             .style(style::app_style);
 
         FONT_BYTES
-            .into_iter()
+            .iter()
+            .copied()
             .fold(app, iced::Application::font)
             .default_font(FONT_NORMAL)
     }
