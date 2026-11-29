@@ -14,7 +14,6 @@ const DEFAULT: MatchmakerConfig = MatchmakerConfig {
 #[derive(Debug, Clone, PartialEq)]
 #[backwards_compat(
     versions(
-        _: MatchmakerConfigV1 => 2,
         _: UnversionedMatchmakerConfig => 2,
         2: Self
     )
@@ -36,59 +35,26 @@ impl Default for MatchmakerConfig {
     }
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[serde_inline_default]
+#[derive(serde::Deserialize)]
 struct UnversionedMatchmakerConfig {
     elo_range: f64,
     min_pool_size: usize,
-}
-
-impl Default for UnversionedMatchmakerConfig {
-    fn default() -> Self {
-        Self {
-            elo_range: DEFAULT.elo_range,
-            min_pool_size: DEFAULT.min_pool_size,
-        }
-    }
-}
-
-impl From<UnversionedMatchmakerConfig> for MatchmakerConfigV1 {
-    fn from(value: UnversionedMatchmakerConfig) -> Self {
-        Self {
-            elo_range: value.elo_range,
-            min_pool_size: value.min_pool_size,
-            max_unranked: DEFAULT.max_unranked,
-            max_precon: DEFAULT.max_precon,
-            strict_calibrate: DEFAULT.strict_calibrate,
-        }
-    }
-}
-
-impl From<UnversionedMatchmakerConfig> for MatchmakerConfig {
-    fn from(value: UnversionedMatchmakerConfig) -> Self {
-        MatchmakerConfigV1::from(value).into()
-    }
-}
-
-#[serde_inline_default]
-#[derive(serde::Deserialize)]
-struct MatchmakerConfigV1 {
-    elo_range: f64,
-    min_pool_size: usize,
-    #[serde_inline_default(1)]
+    #[serde_inline_default(DEFAULT.max_unranked)]
     max_unranked: usize,
-    #[serde_inline_default(2)]
+    #[serde_inline_default(DEFAULT.max_precon)]
     max_precon: usize,
-    #[serde_inline_default(true)]
+    #[serde_inline_default(DEFAULT.strict_calibrate)]
     #[serde(alias = "calibrate_with_elo")]
     strict_calibrate: bool,
 }
 
-impl From<MatchmakerConfigV1> for MatchmakerConfig {
-    fn from(value: MatchmakerConfigV1) -> Self {
+impl From<UnversionedMatchmakerConfig> for MatchmakerConfig {
+    fn from(value: UnversionedMatchmakerConfig) -> Self {
         Self {
             elo_range: value.elo_range,
             min_pool_size: value.min_pool_size,
-            repeat_penalty: 15f64,
+            repeat_penalty: DEFAULT.repeat_penalty,
             strict_calibrate: value.strict_calibrate,
             max_precon: value.max_precon,
             max_unranked: value.max_unranked,
