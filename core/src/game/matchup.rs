@@ -9,6 +9,7 @@ pub struct Matchup(pub(crate) [MatchPlayer; POD_SIZE]);
 
 impl Matchup {
     #[must_use]
+    #[inline]
     pub const fn players(&self) -> &[MatchPlayer; POD_SIZE] {
         &self.0
     }
