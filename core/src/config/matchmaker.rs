@@ -45,8 +45,8 @@ struct UnversionedMatchmakerConfig {
 impl Default for UnversionedMatchmakerConfig {
     fn default() -> Self {
         Self {
-            elo_range: 120.0,
-            min_pool_size: 5,
+            elo_range: DEFAULT.elo_range,
+            min_pool_size: DEFAULT.min_pool_size,
         }
     }
 }
@@ -56,9 +56,9 @@ impl From<UnversionedMatchmakerConfig> for MatchmakerConfigV1 {
         Self {
             elo_range: value.elo_range,
             min_pool_size: value.min_pool_size,
-            max_unranked: 1,
-            max_precon: 2,
-            strict_calibrate: true,
+            max_unranked: DEFAULT.max_unranked,
+            max_precon: DEFAULT.max_precon,
+            strict_calibrate: DEFAULT.strict_calibrate,
         }
     }
 }

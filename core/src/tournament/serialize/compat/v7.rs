@@ -24,7 +24,7 @@ where
         .collect())
 }
 
-#[derive(Debug, derive_more::Constructor)]
+#[derive(Debug, Default)]
 #[backwards_compat(
     serialize=false,
     versions(
@@ -36,15 +36,15 @@ where
         "7": Self
     )
 )]
-pub(in crate::tournament::serialize) struct V7Tournament {
+pub struct V7Tournament {
     #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
-    players: HashMap<PlayerId, PlayerInfo>,
+    pub players: HashMap<PlayerId, PlayerInfo>,
     #[serde(alias = "gms")]
-    games: Vec<GameEntry>,
+    pub games: Vec<GameEntry>,
     #[serde(alias = "gc")]
-    game_config: GameConfig,
+    pub game_config: GameConfig,
     #[serde(alias = "mc")]
-    matchmaker_config: MatchmakerConfig,
+    pub matchmaker_config: MatchmakerConfig,
 }
 
 impl From<V7Tournament> for SerializedTournament {

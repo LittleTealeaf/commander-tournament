@@ -14,7 +14,7 @@ struct TournamentConfig {
 }
 
 #[derive(Debug, serde::Deserialize, derive_more::Constructor)]
-pub(in crate::tournament::serialize) struct V6Tournament {
+pub struct V6Tournament {
     #[serde(alias = "cfg")]
     config: TournamentConfig,
     #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
@@ -25,11 +25,11 @@ pub(in crate::tournament::serialize) struct V6Tournament {
 
 impl From<V6Tournament> for V7Tournament {
     fn from(value: V6Tournament) -> Self {
-        Self::new(
-            value.players,
-            value.games,
-            value.config.game,
-            value.config.matchmaker,
-        )
+        Self {
+            players: value.players,
+            games: value.games,
+            matchmaker_config: value.config.matchmaker,
+            game_config: value.config.game,
+        }
     }
 }

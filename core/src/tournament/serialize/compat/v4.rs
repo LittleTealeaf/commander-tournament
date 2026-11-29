@@ -10,8 +10,8 @@ use crate::tournament::serialize::compat::{
     v7::player_info_deserialize,
 };
 
-#[derive(Deserialize, Debug)]
-pub(in crate::tournament::serialize) struct V4Tournament {
+#[derive(Debug, Deserialize)]
+pub struct V4Tournament {
     #[serde(alias = "cfg")]
     config: V4TournamentConfig,
     #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
@@ -28,7 +28,7 @@ struct V4TournamentConfig {
     matchmaker: V4MatchmakerConfig,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct V4MatchmakerConfig {
     player_least_played: usize,
@@ -42,27 +42,15 @@ struct V4MatchmakerConfig {
     outlier_include_extremes: bool,
 }
 
-impl Default for V4MatchmakerConfig {
-    fn default() -> Self {
-        Self {
-            player_least_played: 4,
-            player_nemesis: 3,
-            player_lost_with: 2,
-            elo_neighbor: 4,
-            wr_neighbor: 3,
-            expected_neighbor: 3,
-            include_precons: true,
-            outlier_include_extremes: true,
-        }
-    }
-}
-
 impl From<V4Tournament> for V5Tournament {
     fn from(value: V4Tournament) -> Self {
-        Self::new(
-            V5TournamentConfig::new(value.config.game, V5MatchmakerConfig::default()),
-            value.players,
-            value.games,
-        )
+        Self {
+            config: V5TournamentConfig {
+                game: value.config.game,
+                matchmaker: V5MatchmakerConfig::default(),
+            },
+            players: value.players,
+            games: value.games,
+        }
     }
 }
