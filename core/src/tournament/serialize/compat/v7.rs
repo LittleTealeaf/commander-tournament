@@ -16,10 +16,9 @@ use backwards_compat::backwards_compat;
 #[backwards_compat(
     serialize=false,
     versions(
-        _: Self,
         "3" | "4" | "5": PreV6Tournament => Self
         "6": V6Tournament,
-        "7": Self
+        "7" | _: Self
     )
 )]
 pub struct V7Tournament {
