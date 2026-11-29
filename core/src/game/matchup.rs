@@ -4,17 +4,13 @@ use crate::{
     player::PlayerId,
 };
 
-#[derive(
-    Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, getset::CopyGetters, getset::Getters,
-)]
-pub struct Matchup {
-    #[get = "pub"]
-    players: [MatchPlayer; POD_SIZE],
-}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct Matchup(pub(crate) [MatchPlayer; POD_SIZE]);
 
 impl Matchup {
-    pub(crate) const fn new(players: [MatchPlayer; POD_SIZE]) -> Self {
-        Self { players }
+    #[must_use]
+    pub const fn players(&self) -> &[MatchPlayer; POD_SIZE] {
+        &self.0
     }
 
     #[must_use]
@@ -24,12 +20,12 @@ impl Matchup {
 
     #[must_use]
     pub fn get_player(&self, id: PlayerId) -> Option<&MatchPlayer> {
-        self.players.iter().find(|p| p.id() == id)
+        self.0.iter().find(|p| p.id() == id)
     }
 
     #[must_use]
     pub fn ids(&self) -> [PlayerId; 4] {
-        self.players.clone().map(|p| p.id())
+        self.0.clone().map(|p| p.id())
     }
 
     pub fn record(self, winner: PlayerId) -> Result<GameRecord, TournamentError> {

@@ -89,7 +89,7 @@ impl Tournament {
             }
         }
 
-        Ok(Matchup::new(self.create_match_players(ids)))
+        Ok(Matchup(self.create_match_players(ids)))
     }
 
     pub fn record_entry(&mut self, entry: GameEntry) -> Result<(), TournamentError> {
