@@ -1,6 +1,9 @@
 use commander_tournament_core::{
     analytics::aggregate::AggregateStats,
-    player::color::{ColorIdentity, MtgColor},
+    player::{
+        PlayerId,
+        color::{ColorIdentity, MtgColor},
+    },
     tournament::Tournament,
 };
 use iced::{
@@ -25,27 +28,19 @@ pub(super) fn render_analytics<'a>(
     let include_archived = state.include_archived;
     let include_precons = state.include_precons;
 
-    let color_stats = tournament
-        .analytics()
-        .filter_precons(include_precons)
-        .filter_pool(move |id| {
-            include_archived
-                || tournament
-                    .get_player_info(&id)
-                    .is_some_and(|info| !info.is_archived())
+    let pool = tournament
+        .players()
+        .iter()
+        .filter_map(|(id, info)| {
+            ((include_archived || !info.is_archived()) && (include_precons || !info.is_precon()))
+                .then_some(*id)
         })
-        .aggregated_color_stats();
+        .collect::<im::HashSet<PlayerId>>();
 
-    let identity_stats = tournament
-        .analytics()
-        .filter_precons(include_precons)
-        .filter_pool(move |id| {
-            include_archived
-                || tournament
-                    .get_player_info(&id)
-                    .is_some_and(|info| !info.is_archived())
-        })
-        .aggregated_identity_stats();
+    let analytics = tournament.analytics().filter_pool(|id| pool.contains(&id));
+
+    let color_stats = analytics.aggregated_color_stats();
+    let identity_stats = analytics.aggregated_identity_stats();
 
     let seat_card = render_seat_advantage(tournament);
     let color_card = render_color_stats(&color_stats);

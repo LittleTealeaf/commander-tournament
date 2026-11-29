@@ -46,22 +46,6 @@ where
         }
     }
 
-    pub fn filter_precons(self, include: bool) -> Analytics<'a, impl Fn(PlayerId) -> bool> {
-        let precons = {
-            if include {
-                im::HashSet::new()
-            } else {
-                self.tourn
-                    .players()
-                    .iter()
-                    .filter_map(|(id, info)| info.is_precon().then_some(*id))
-                    .collect::<im::HashSet<PlayerId>>()
-            }
-        };
-
-        self.filter_pool(move |id| !precons.contains(&id))
-    }
-
     pub fn validated_pool(&self) -> impl Iterator<Item = PlayerId> {
         self.tourn.players().keys().copied().filter(|i| (self.pool)(*i))
     }
