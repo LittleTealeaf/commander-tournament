@@ -24,7 +24,7 @@ impl FromIterator<(PlayerId, PlayerInfo)> for SerializedPlayerInfo {
 }
 
 impl SerializedPlayerInfo {
-    pub(super) fn value(self) -> HashMap<PlayerId, PlayerInfo> {
+    fn value(self) -> HashMap<PlayerId, PlayerInfo> {
         HashMap::from_iter(self.p)
     }
 }
@@ -43,11 +43,11 @@ pub struct V8Tournament {
 
 impl From<V8Tournament> for SerializedTournament {
     fn from(value: V8Tournament) -> Self {
-        Self::new(
-            value.players.p,
-            value.games,
-            value.game_config,
-            value.matchmaker_config,
-        )
+        Self {
+            players: value.players.p,
+            games: value.games,
+            game_config: value.game_config,
+            matchmaker_config: value.matchmaker_config,
+        }
     }
 }

@@ -14,7 +14,7 @@ use crate::{
     tournament::{Tournament, serialize::compat::V8Tournament},
 };
 
-#[derive(Debug, derive_more::Constructor)]
+#[derive(Debug)]
 #[backwards_compat(
     versions(
         _ | 7: V7Tournament => Self,

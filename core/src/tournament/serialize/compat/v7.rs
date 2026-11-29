@@ -35,12 +35,12 @@ pub struct V7Tournament {
 
 impl From<V7Tournament> for SerializedTournament {
     fn from(value: V7Tournament) -> Self {
-        Self::new(
-            FromIterator::from_iter(value.players),
-            value.games,
-            value.game_config,
-            value.matchmaker_config,
-        )
+        Self {
+            players: FromIterator::from_iter(value.players),
+            games: value.games,
+            game_config: value.game_config,
+            matchmaker_config: value.matchmaker_config,
+        }
     }
 }
 
