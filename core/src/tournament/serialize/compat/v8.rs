@@ -11,7 +11,6 @@ use crate::{
 
 #[derive(Debug, serde::Deserialize)]
 struct SerializedPlayerInfo {
-    v: u32,
     #[serde(alias = "players")]
     p: Vec<(PlayerId, PlayerInfo)>,
 }
@@ -19,7 +18,6 @@ struct SerializedPlayerInfo {
 impl FromIterator<(PlayerId, PlayerInfo)> for SerializedPlayerInfo {
     fn from_iter<T: IntoIterator<Item = (PlayerId, PlayerInfo)>>(iter: T) -> Self {
         Self {
-            v: 0,
             p: iter.into_iter().sorted_by_key(|(id, _)| *id).collect(),
         }
     }
