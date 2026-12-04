@@ -337,32 +337,12 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "backwards-compat"
-version = "4.2.1"
-source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.2.1#090d1ac6d2eed2c7ea0ac32c824401a65deba4c5"
-dependencies = [
- "backwards-compat-derive 4.2.1",
- "schemars",
- "serde",
-]
-
-[[package]]
-name = "backwards-compat"
 version = "4.4.0"
 source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.4.0#05a99d67262dd531809c079459c315e0cf425025"
 dependencies = [
- "backwards-compat-derive 4.4.0",
+ "backwards-compat-derive",
  "schemars",
  "serde",
-]
-
-[[package]]
-name = "backwards-compat-derive"
-version = "4.2.1"
-source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.2.1#090d1ac6d2eed2c7ea0ac32c824401a65deba4c5"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -684,7 +664,7 @@ dependencies = [
  "anyhow",
  "approx",
  "async-fs",
- "backwards-compat 4.2.1",
+ "backwards-compat",
  "catppuccin",
  "commander_tournament",
  "commander_tournament_core",
@@ -719,7 +699,7 @@ version = "2.4.0"
 dependencies = [
  "anyhow",
  "approx",
- "backwards-compat 4.4.0",
+ "backwards-compat",
  "commander_tournament_core",
  "derive_more",
  "getset",
