@@ -102,7 +102,6 @@ impl iced_tea::App for ComTourApp {
     }
 }
 
-#[cold]
 fn error_modal(error_msg: &str) -> Element<'_, Message> {
     let dialog = opaque(
         container(
