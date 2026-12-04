@@ -86,11 +86,10 @@ impl iced_tea::App for ComTourApp {
     fn view(&self) -> Element<'_, Self::Message> {
         let base = self.view.view_into(&self.tourn);
 
-        let Some(error_msg) = &self.error_dialog else {
-            return base;
-        };
-
-        stack![base, error_modal(error_msg)].into()
+        match &self.error_dialog {
+            Some(error) => stack![base, error_modal(error)].into(),
+            None => base,
+        }
     }
 
     fn update(&mut self, message: Self::Message) -> anyhow::Result<Signal<Self::Message, ()>> {
@@ -103,6 +102,7 @@ impl iced_tea::App for ComTourApp {
     }
 }
 
+#[cold]
 fn error_modal(error_msg: &str) -> Element<'_, Message> {
     let dialog = opaque(
         container(
