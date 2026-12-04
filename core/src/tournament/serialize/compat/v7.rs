@@ -14,11 +14,13 @@ use backwards_compat::backwards_compat;
 
 #[derive(Debug)]
 #[backwards_compat(
-    cold,
     serialize=false,
     versions(
+        #[cold]
         "3" | "4" | "5": PreV6Tournament => Self
+        #[cold]
         "6": V6Tournament,
+        #[cold]
         "7" | _: Self
     )
 )]
@@ -94,7 +96,7 @@ impl From<PreV6Tournament> for V7Tournament {
     }
 }
 
-pub fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
+fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
 where
     D: Deserializer<'de>,
 {
