@@ -13,6 +13,7 @@ const DEFAULT: MatchmakerConfig = MatchmakerConfig {
 #[serde_inline_default]
 #[derive(Debug, Clone, PartialEq)]
 #[backwards_compat(
+    cold,
     versions(
         _: UnversionedMatchmakerConfig => 2,
         2: Self
