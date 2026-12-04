@@ -337,8 +337,8 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "backwards-compat"
-version = "4.2.1"
-source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.2.1#090d1ac6d2eed2c7ea0ac32c824401a65deba4c5"
+version = "4.5.0"
+source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.5.0#953a73bb55564edc234d3f38a903f8f276ab946f"
 dependencies = [
  "backwards-compat-derive",
  "schemars",
@@ -347,8 +347,8 @@ dependencies = [
 
 [[package]]
 name = "backwards-compat-derive"
-version = "4.2.1"
-source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.2.1#090d1ac6d2eed2c7ea0ac32c824401a65deba4c5"
+version = "4.5.0"
+source = "git+https://github.com/LittleTealeaf/backwards-compat?tag=v4.5.0#953a73bb55564edc234d3f38a903f8f276ab946f"
 dependencies = [
  "proc-macro2",
  "quote",

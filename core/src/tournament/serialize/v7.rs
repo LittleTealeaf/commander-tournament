@@ -93,7 +93,8 @@ impl From<PreV6Tournament> for V7Tournament {
     }
 }
 
-pub fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
+#[cold]
+fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
 where
     D: Deserializer<'de>,
 {

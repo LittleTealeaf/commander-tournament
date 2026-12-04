@@ -69,15 +69,6 @@ impl Model for ComTourApp {
                 })
             }),
             Message::Nothing => Signal::done(),
-            Message::Error(err) => {
-                log::error!("Error raised: {err}");
-                self.error_dialog = Some(err);
-                Signal::done()
-            }
-            Message::DismissError => {
-                self.error_dialog = None;
-                Signal::done()
-            }
             Message::AppState(msg) => self
                 .state
                 .as_mut()
@@ -100,6 +91,15 @@ impl Model for ComTourApp {
                     FileModelOut::Closed => Signal::msg(AppStateMsg::ClearOpenedFile),
                 })
             }),
+            Message::Error(err) => {
+                log::error!("Error raised: {err}");
+                self.error_dialog = Some(err);
+                Signal::done()
+            }
+            Message::DismissError => {
+                self.error_dialog = None;
+                Signal::done()
+            }
             Message::Quit => {
                 let modified = self.tourn.modified();
                 Ok(Signal::future(async move {
