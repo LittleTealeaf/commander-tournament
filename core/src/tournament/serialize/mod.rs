@@ -16,7 +16,6 @@ use crate::{
 
 #[derive(Debug)]
 #[backwards_compat(
-    cold,
     versions(
         _ | 7: V7Tournament => Self,
         8: V8Tournament,

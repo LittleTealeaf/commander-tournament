@@ -16,7 +16,6 @@ const DEFAULT: GameConfig = GameConfig {
 #[derive(Debug, Clone, PartialEq)]
 #[serde_inline_default]
 #[backwards_compat(
-    cold,
     versions(
         _: UnversionedGameConfig => Self,
         2: Self
