@@ -33,7 +33,6 @@ pub struct V7Tournament {
 }
 
 impl From<V7Tournament> for SerializedTournament {
-    #[cold]
     fn from(value: V7Tournament) -> Self {
         Self {
             players: FromIterator::from_iter(value.players),
@@ -63,7 +62,6 @@ struct TournamentConfig {
 }
 
 impl From<V6Tournament> for V7Tournament {
-    #[cold]
     fn from(value: V6Tournament) -> Self {
         Self {
             games: value.games,
@@ -85,7 +83,6 @@ struct PreV6Tournament {
 }
 
 impl From<PreV6Tournament> for V7Tournament {
-    #[cold]
     fn from(value: PreV6Tournament) -> Self {
         Self {
             players: value.players,

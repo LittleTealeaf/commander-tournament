@@ -55,7 +55,6 @@ struct UnversionedGameConfig {
 }
 
 impl From<UnversionedGameConfig> for GameConfig {
-    #[cold]
     fn from(value: UnversionedGameConfig) -> Self {
         Self {
             initial_elo: value.initial_elo,

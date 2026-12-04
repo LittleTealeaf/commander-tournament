@@ -1,17 +1,20 @@
-mod compat;
+mod v7;
+mod v8;
 
 use std::collections::HashMap;
 
 use backwards_compat::backwards_compat;
 use itertools::Itertools;
 
-use self::compat::V7Tournament;
 use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     error::TournamentError,
     game::{POD_SIZE, entry::GameEntry},
     player::{PlayerId, info::PlayerInfo},
-    tournament::{Tournament, serialize::compat::V8Tournament},
+    tournament::{
+        Tournament,
+        serialize::{v7::V7Tournament, v8::V8Tournament},
+    },
 };
 
 #[derive(Debug)]

@@ -50,7 +50,6 @@ struct UnversionedMatchmakerConfig {
 }
 
 impl From<UnversionedMatchmakerConfig> for MatchmakerConfig {
-    #[cold]
     fn from(value: UnversionedMatchmakerConfig) -> Self {
         Self {
             elo_range: value.elo_range,
