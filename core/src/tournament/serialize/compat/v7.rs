@@ -15,9 +15,11 @@ use backwards_compat::backwards_compat;
 #[derive(Debug)]
 #[backwards_compat(
     serialize=false,
+    cold,
     versions(
         "3" | "4" | "5": PreV6Tournament => Self
         "6": V6Tournament,
+        #[cold]
         "7" | _: Self
     )
 )]
