@@ -102,15 +102,12 @@ impl Model for ComTourApp {
             }
             Message::Quit => {
                 let modified = self.tourn.modified();
-                Ok(Signal::future(
-                    #[cold]
-                    async move {
-                        if !modified || close_unsaved_dialog().await {
-                            std::process::exit(0)
-                        }
-                        Message::Nothing
-                    },
-                ))
+                Ok(Signal::future(async move {
+                    if !modified || close_unsaved_dialog().await {
+                        std::process::exit(0)
+                    }
+                    Message::Nothing
+                }))
             }
         }
     }
