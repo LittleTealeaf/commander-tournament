@@ -16,6 +16,7 @@ struct SerializedPlayerInfo {
 }
 
 impl FromIterator<(PlayerId, PlayerInfo)> for SerializedPlayerInfo {
+    #[cold]
     fn from_iter<T: IntoIterator<Item = (PlayerId, PlayerInfo)>>(iter: T) -> Self {
         Self {
             p: iter.into_iter().sorted_by_key(|(id, _)| *id).collect(),
@@ -24,6 +25,7 @@ impl FromIterator<(PlayerId, PlayerInfo)> for SerializedPlayerInfo {
 }
 
 impl SerializedPlayerInfo {
+    #[cold]
     fn value(self) -> HashMap<PlayerId, PlayerInfo> {
         HashMap::from_iter(self.p)
     }
@@ -42,6 +44,7 @@ pub struct V8Tournament {
 }
 
 impl From<V8Tournament> for SerializedTournament {
+    #[cold]
     fn from(value: V8Tournament) -> Self {
         Self {
             players: value.players.p,
