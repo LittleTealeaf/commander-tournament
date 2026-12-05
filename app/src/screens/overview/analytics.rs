@@ -11,6 +11,7 @@ use iced::{
     alignment::Vertical,
     widget::{column, container, row, text},
 };
+use strum::VariantArray;
 
 use crate::{
     components::{mana_pips, progress_bar},
@@ -146,7 +147,7 @@ fn render_color_stats<'a>(
     .spacing(10)
     .width(Length::Fill);
 
-    for color in MtgColor::COLORS {
+    for &color in MtgColor::VARIANTS {
         let agg = stats_map.get(&color).cloned().unwrap_or_default();
         let wr = agg.wr().unwrap_or(0.0);
         let wr_label = agg

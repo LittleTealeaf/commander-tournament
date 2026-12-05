@@ -2,6 +2,7 @@ use core::fmt::Display;
 use core::ops::{Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, Sub, SubAssign};
 
 use itertools::Itertools;
+use strum::VariantArray;
 
 #[derive(
     Debug,
@@ -31,8 +32,6 @@ pub enum MtgColor {
 }
 
 impl MtgColor {
-    pub const COLORS: [Self; 5] = [Self::White, Self::Blue, Self::Black, Self::Red, Self::Green];
-
     #[must_use]
     pub const fn letter(self) -> &'static str {
         match self {
@@ -63,10 +62,10 @@ impl ColorIdentity {
     }
 
     pub fn colors(self) -> impl Iterator<Item = MtgColor> {
-        MtgColor::COLORS
-            .map(|color| self.has_color(color).then_some(color))
-            .into_iter()
-            .flatten()
+        MtgColor::VARIANTS
+            .iter()
+            .copied()
+            .filter(move |color| self.has_color(*color))
     }
 
     #[must_use]
@@ -256,7 +255,7 @@ mod tests {
                         assert!(identity.has_color(color), "Expected {identity} to return `true` for has_color({color})");
                     }
                 )+
-                for color in crate::player::color::MtgColor::COLORS {
+                for &color in crate::player::color::MtgColor::VARIANTS {
                     if !identity_colors.contains(&color) {
                         assert!(!identity.has_color(color), "Expected {identity} to return `false` for has_color({color})");
                     }
@@ -298,16 +297,6 @@ mod tests {
         test_colors!(Green, White, Blue, Red; INK);
         test_colors!(Green, White, Blue, Black; WITCH);
         test_colors!(White, Blue, Black, Red, Green; WUBRG);
-    }
-
-    #[test]
-    fn colors_has_all_colors() {
-        let colors = MtgColor::COLORS;
-        assert!(colors.contains(&MtgColor::Red));
-        assert!(colors.contains(&MtgColor::Blue));
-        assert!(colors.contains(&MtgColor::Black));
-        assert!(colors.contains(&MtgColor::Green));
-        assert!(colors.contains(&MtgColor::White));
     }
 
     #[test]

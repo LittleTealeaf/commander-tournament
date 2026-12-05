@@ -129,6 +129,7 @@ mod moxfield_id {
 mod color {
     use super::*;
     use commander_tournament_core::player::color::{ColorIdentity, MtgColor};
+    use strum::VariantArray;
 
     #[test]
     fn default_colorless() {
@@ -157,7 +158,7 @@ mod color {
     #[test]
     fn add_color() {
         for identity in ColorIdentity::IDENTITIES {
-            for color in MtgColor::COLORS {
+            for &color in MtgColor::VARIANTS {
                 let expected = identity + color;
                 let mut info = PLAYER_INFO;
                 info.set_color_identity(identity);
@@ -170,7 +171,7 @@ mod color {
     #[test]
     fn remove_color() {
         for identity in ColorIdentity::IDENTITIES {
-            for color in MtgColor::COLORS {
+            for &color in MtgColor::VARIANTS {
                 let expected = identity - color;
                 let mut info = PLAYER_INFO;
                 info.set_color_identity(identity);
@@ -184,7 +185,7 @@ mod color {
     fn toggle_color() {
         for identity in ColorIdentity::IDENTITIES {
             let mut info = PLAYER_INFO.with_color_identity(identity);
-            for color in MtgColor::COLORS {
+            for &color in MtgColor::VARIANTS {
                 let has_color = identity.has_color(color);
                 let expected = if has_color {
                     identity - color
