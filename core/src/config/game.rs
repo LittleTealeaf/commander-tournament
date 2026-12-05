@@ -17,8 +17,7 @@ const DEFAULT: GameConfig = GameConfig {
 #[serde_inline_default]
 #[backwards_compat(
     versions(
-        _: UnversionedGameConfig => Self,
-        2: Self
+        2 | _: Self
     )
 )]
 pub struct GameConfig {
@@ -41,28 +40,5 @@ pub struct GameConfig {
 impl Default for GameConfig {
     fn default() -> Self {
         DEFAULT
-    }
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct UnversionedGameConfig {
-    #[serde(alias = "starting_elo")]
-    initial_elo: f64,
-    logistic_scale: f64,
-    initial_k: f64,
-    base_k: f64,
-    calibration_games: u32,
-}
-
-impl From<UnversionedGameConfig> for GameConfig {
-    fn from(value: UnversionedGameConfig) -> Self {
-        Self {
-            initial_elo: value.initial_elo,
-            logistic_scale: value.logistic_scale,
-            initial_k: value.initial_k,
-            base_k: value.base_k,
-            calibration_games: value.calibration_games,
-            ..DEFAULT
-        }
     }
 }
