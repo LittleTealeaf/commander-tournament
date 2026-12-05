@@ -24,28 +24,26 @@ pub struct V7Tournament {
     config: Option<TournamentConfig>,
 }
 
-impl From<V7Tournament> for SerializedTournament {
-    fn from(value: V7Tournament) -> Self {
-        let (game, matchmaker) = value
-            .config
-            .map_or_default(|cfg| (Some(cfg.game), Some(cfg.matchmaker)));
-
-        let game = game.or(value.game_config).unwrap_or_default();
-        let matchmaker = matchmaker.or(value.matchmaker_config).unwrap_or_default();
-
-        Self {
-            players: FromIterator::from_iter(value.players),
-            games: value.games,
-            game_config: game,
-            matchmaker_config: matchmaker,
-        }
-    }
-}
-
 #[derive(Debug, serde::Deserialize)]
 struct TournamentConfig {
     game: GameConfig,
     matchmaker: MatchmakerConfig,
+}
+
+impl From<V7Tournament> for SerializedTournament {
+    fn from(value: V7Tournament) -> Self {
+        let config = value.config.unwrap_or_else(|| TournamentConfig {
+            game: value.game_config.unwrap_or_default(),
+            matchmaker: value.matchmaker_config.unwrap_or_default(),
+        });
+
+        Self {
+            players: FromIterator::from_iter(value.players),
+            games: value.games,
+            game_config: config.game,
+            matchmaker_config: config.matchmaker,
+        }
+    }
 }
 
 #[cold]
