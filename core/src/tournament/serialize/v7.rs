@@ -16,9 +16,8 @@ use backwards_compat::backwards_compat;
 #[backwards_compat(
     serialize=false,
     versions(
-        "3" | "4" | "5": PreV6Tournament => Self
         "6": V6Tournament,
-        "7" | _: Self
+        "3" | "4" | "5" | "7" | _: Self
     )
 )]
 pub struct V7Tournament {
@@ -26,9 +25,9 @@ pub struct V7Tournament {
     pub players: HashMap<PlayerId, PlayerInfo>,
     #[serde(alias = "gms")]
     pub games: Vec<GameEntry>,
-    #[serde(alias = "gc")]
+    #[serde(default, alias = "gc")]
     pub game_config: GameConfig,
-    #[serde(alias = "mc")]
+    #[serde(default, alias = "mc")]
     pub matchmaker_config: MatchmakerConfig,
 }
 
@@ -68,27 +67,6 @@ impl From<V6Tournament> for V7Tournament {
             players: value.players,
             game_config: value.config.game,
             matchmaker_config: value.config.matchmaker,
-        }
-    }
-}
-
-// Prior-V6 Configs
-
-#[derive(Debug, serde::Deserialize)]
-struct PreV6Tournament {
-    #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
-    pub players: HashMap<PlayerId, PlayerInfo>,
-    #[serde(alias = "gms")]
-    pub games: Vec<GameEntry>,
-}
-
-impl From<PreV6Tournament> for V7Tournament {
-    fn from(value: PreV6Tournament) -> Self {
-        Self {
-            players: value.players,
-            games: value.games,
-            game_config: GameConfig::default(),
-            matchmaker_config: MatchmakerConfig::default(),
         }
     }
 }
