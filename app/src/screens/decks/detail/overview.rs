@@ -11,6 +11,7 @@ use iced::{
     alignment::Vertical,
     widget::{button, column, container, row, rule, space, text},
 };
+use strum::VariantArray;
 
 use crate::{
     components::{kpi_card, progress_bar},
@@ -184,7 +185,7 @@ fn render_color_matchups<'a>(tournament: &Tournament, id: PlayerId) -> Element<'
     .spacing(10)
     .width(Length::Fill);
 
-    for color in MtgColor::COLORS {
+    for &color in MtgColor::VARIANTS {
         let perf = color_perf.get(&color).copied().unwrap_or_default();
         let wr = perf.winrate();
         let ratio = wr.unwrap_or(0.0);

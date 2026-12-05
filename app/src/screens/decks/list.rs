@@ -275,11 +275,11 @@ fn render_toolbar<'a>(
     let colorless_only = state.color_mode == ColorFilterMode::ColorlessOnly;
     let exact_match = state.color_mode == ColorFilterMode::Exact;
 
-    let color_buttons = MtgColor::COLORS.into_iter().fold(
+    let color_buttons = MtgColor::VARIANTS.iter().fold(
         row![text("Colors:").size(12).color(COLORS.subtext0)]
             .spacing(6)
             .align_y(Vertical::Center),
-        |r, color| {
+        |r, &color| {
             let selected = !colorless_only && state.color_filter.has_color(color);
             r.push(
                 button(color_icon(color))
