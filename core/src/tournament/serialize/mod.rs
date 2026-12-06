@@ -54,8 +54,8 @@ impl From<&Tournament> for SerializedTournament {
             players: value
                 .players
                 .iter()
-                .sorted_by_key(|(id, _)| *id)
                 .map(|(a, b)| (*a, b.clone()))
+                .sorted_by_key(|(id, _)| *id)
                 .collect(),
             games: value.games.iter().map(GameEntry::from).collect(),
         }

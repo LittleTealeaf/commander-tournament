@@ -298,9 +298,9 @@ impl Component for DeckEditor {
         .width(Length::Fill);
 
         let color_picker =
-            MtgColor::COLORS
-                .into_iter()
-                .fold(row![].spacing(6).align_y(Vertical::Center), |r, color| {
+            MtgColor::VARIANTS
+                .iter()
+                .fold(row![].spacing(6).align_y(Vertical::Center), |r, &color| {
                     let selected = self.color_identity.has_color(color);
                     r.push(
                         button(color_icon(color))
