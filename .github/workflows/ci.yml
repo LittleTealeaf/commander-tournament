@@ -68,7 +68,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Clippy
-        uses: LittleTealeaf/github-actions/cargo-clippy@6260bfe0cca312a78cec11942a58402cb86ecc58 # v1.0.10
+        uses: LittleTealeaf/github-actions/cargo-clippy@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
 
   compat-fixture:
     name: Compat Fixture Check
@@ -294,7 +294,7 @@ jobs:
         with:
           cache-key: coverage-${{ matrix.workspace }}
       - name: Run Cargo Test Coverage
-        uses: LittleTealeaf/github-actions/cargo-test-coverage@6260bfe0cca312a78cec11942a58402cb86ecc58 # v1.0.10
+        uses: LittleTealeaf/github-actions/cargo-test-coverage@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
         with:
           workspace: ${{ matrix.workspace }}
 
@@ -308,10 +308,26 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Measure Binary Size
-        uses: LittleTealeaf/github-actions/cargo-binary-size@9b4d9f21181978fd966549b24e8bc88c4609f9dc # v1.2.0
+        uses: LittleTealeaf/github-actions/cargo-binary-size@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
         with:
           cargo-args: --release -p commander_tournament
           target-label: linux-x86_64
+
+  benchmarks:
+    name: Benchmarks (Gungraun)
+    needs: [changes]
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.core == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Gungraun Benchmarks
+        uses: LittleTealeaf/github-actions/cargo-gungraun@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
+        with:
+          cargo-args: -p commander_tournament_core
 
   ci-gate:
     name: CI Gate
@@ -323,6 +339,7 @@ jobs:
       - test
       - coverage
       - binary-size
+      - benchmarks
     if: always()
     runs-on: ubuntu-latest
     steps:
