@@ -122,6 +122,12 @@ where
             .collect_array()
             .ok_or(TournamentError::NotEnoughPlayers)?;
 
+        let game_players = if config.reorder_players {
+            self.reorder_players(game_players)
+        } else {
+            game_players
+        };
+
         self.tourn.create_match(game_players)
     }
 
@@ -198,6 +204,39 @@ where
             .players()
             .iter()
             .filter_map(|(id, info)| (self.player_filter)(*id, info).then_some(*id))
+    }
+
+    fn reorder_players(&self, players: [PlayerId; POD_SIZE]) -> [PlayerId; POD_SIZE] {
+        let games = self.tourn.games().iter();
+        let slots = games.flat_map(|game| game.ids().into_iter().enumerate());
+        let filtered = slots.filter(|(_, id)| players.contains(id));
+        let counts = filtered.counts();
+
+        let mut order = players;
+        let mut occupied = [false; POD_SIZE];
+
+        for player in players {
+            let unoccupied = occupied
+                .iter()
+                .enumerate()
+                .filter(|(_, val)| !**val)
+                .map(|(pos, _)| pos);
+
+            let Some(pos) =
+                unoccupied.min_by_key(|&pos| counts.get(&(pos, player)).copied().unwrap_or_default())
+            else {
+                continue;
+            };
+
+            let (Some(ord), Some(occ)) = (order.get_mut(pos), occupied.get_mut(pos)) else {
+                continue;
+            };
+
+            *ord = player;
+            *occ = true;
+        }
+
+        order
     }
 }
 

@@ -17,6 +17,8 @@ pub struct MatchmakerConfig {
     pub max_precon: usize,
     /// Only effective when `strict_calibrate` is false
     pub max_unranked: usize,
+    /// Re-Orders players to the spot that they've played the least
+    pub reorder_players: bool,
 }
 
 impl Default for MatchmakerConfig {
@@ -28,6 +30,7 @@ impl Default for MatchmakerConfig {
             strict_calibrate: true,
             max_precon: 2,
             max_unranked: 1,
+            reorder_players: true,
         }
     }
 }

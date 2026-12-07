@@ -2,6 +2,11 @@
     clippy::needless_pass_by_value,
     reason = "Gungraun benchmarks receive owned setup values"
 )]
+#![allow(
+    clippy::significant_drop_tightening, reason = "gungraun code"
+
+)
+]
 
 use core::hint::black_box;
 
