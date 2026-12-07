@@ -1,5 +1,3 @@
-use std::cmp::Reverse;
-
 use crate::{
     player::{PlayerId, RegisteredPlayer},
     tournament::Tournament,
