@@ -68,7 +68,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Clippy
-        uses: LittleTealeaf/github-actions/cargo-clippy@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
+        uses: LittleTealeaf/github-actions/cargo-clippy@81277645af650a7ec952e783d3067bde13fc20e4 # v1.2.2
 
   compat-fixture:
     name: Compat Fixture Check
@@ -294,7 +294,7 @@ jobs:
         with:
           cache-key: coverage-${{ matrix.workspace }}
       - name: Run Cargo Test Coverage
-        uses: LittleTealeaf/github-actions/cargo-test-coverage@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
+        uses: LittleTealeaf/github-actions/cargo-test-coverage@81277645af650a7ec952e783d3067bde13fc20e4 # v1.2.2
         with:
           workspace: ${{ matrix.workspace }}
 
@@ -308,7 +308,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Measure Binary Size
-        uses: LittleTealeaf/github-actions/cargo-binary-size@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
+        uses: LittleTealeaf/github-actions/cargo-binary-size@81277645af650a7ec952e783d3067bde13fc20e4 # v1.2.2
         with:
           cargo-args: --release -p commander_tournament
           target-label: linux-x86_64
@@ -325,9 +325,9 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Gungraun Benchmarks
-        uses: LittleTealeaf/github-actions/cargo-gungraun@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
+        uses: LittleTealeaf/github-actions/cargo-gungraun@81277645af650a7ec952e783d3067bde13fc20e4 # v1.2.2
         with:
-          cargo-args: -p commander_tournament_core --benches
+          cargo-args: -p commander_tournament_core
 
   ci-gate:
     name: CI Gate
