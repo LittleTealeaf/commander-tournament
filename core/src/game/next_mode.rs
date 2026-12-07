@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use crate::{
     player::{PlayerId, RegisteredPlayer},
     tournament::Tournament,
@@ -43,26 +45,26 @@ impl NextPlayerMode {
     pub fn next_from_pool(self, tourn: &Tournament, pool: &[PlayerId]) -> Option<PlayerId> {
         match self {
             Self::Default => {
-                if let Some((games, id)) = pool
-                    .iter()
-                    .map(|id| (tourn.get_player_or_default_stats(*id).games(), *id))
-                    .min()
+                if let Some((id, games)) = min_games(tourn, pool)
                     && games < tourn.game_config().calibration_games
                 {
-                    return Some(id);
+                    Some(id)
+                } else {
+                    longest_break(tourn, pool)
                 }
-
-                longest_break(tourn, pool)
             }
             Self::LongestBreak => longest_break(tourn, pool),
-            Self::LeastGames => Some(
-                pool.iter()
-                    .map(|id| (tourn.get_player_or_default_stats(*id).games(), *id))
-                    .min()?
-                    .1,
-            ),
+            Self::LeastGames => Some(min_games(tourn, pool)?.0),
         }
     }
+}
+
+fn min_games(tourn: &Tournament, pool: &[PlayerId]) -> Option<(PlayerId, u32)> {
+    let (games, id) = pool
+        .iter()
+        .map(|id| (tourn.get_player_or_default_stats(*id).games(), *id))
+        .min()?;
+    Some((id, games))
 }
 
 fn longest_break(tourn: &Tournament, pool: &[PlayerId]) -> Option<PlayerId> {
