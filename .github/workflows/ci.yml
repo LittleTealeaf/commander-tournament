@@ -327,7 +327,7 @@ jobs:
       - name: Run Gungraun Benchmarks
         uses: LittleTealeaf/github-actions/cargo-gungraun@9082b2c158664779609fdb3c389cd4df98f5eb83 # v1.2.1
         with:
-          cargo-args: -p commander_tournament_core
+          cargo-args: -p commander_tournament_core --benches
 
   ci-gate:
     name: CI Gate
