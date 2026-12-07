@@ -3,7 +3,18 @@ use crate::{
     tournament::Tournament,
 };
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, derive_more::Display, Default, strum::VariantArray)]
+#[derive(
+    Debug,
+    Copy,
+    Clone,
+    PartialEq,
+    Eq,
+    derive_more::Display,
+    Default,
+    strum::VariantArray,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum NextPlayerMode {
     #[display("Default")]
     #[default]
