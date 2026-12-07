@@ -1,6 +1,20 @@
-use crate::{player::PlayerId, tournament::Tournament};
+use crate::{
+    player::{PlayerId, RegisteredPlayer},
+    tournament::Tournament,
+};
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, derive_more::Display, Default, strum::VariantArray)]
+#[derive(
+    Debug,
+    Copy,
+    Clone,
+    PartialEq,
+    Eq,
+    derive_more::Display,
+    Default,
+    strum::VariantArray,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum NextPlayerMode {
     #[display("Default")]
     #[default]
@@ -19,68 +33,66 @@ pub enum NextPlayerMode {
 impl NextPlayerMode {
     #[must_use]
     pub fn next_player(self, tourn: &Tournament) -> Option<PlayerId> {
-        let players = tourn
-            .registered_players()
-            .filter(|player| !player.info().is_archived() && (!player.info().is_precon()));
+        self.next_player_with_filter(tourn, |player| {
+            !(player.info().is_archived()) && !(player.info().is_precon())
+        })
+    }
 
+    pub fn next_player_with_filter<F>(self, tourn: &Tournament, pool: F) -> Option<PlayerId>
+    where
+        F: Fn(&RegisteredPlayer<'_>) -> bool,
+    {
+        let pool = tourn
+            .registered_players()
+            .filter(pool)
+            .map(|p| p.id())
+            .collect::<Vec<_>>();
+        self.next_from_pool(tourn, &pool)
+    }
+
+    #[must_use]
+    pub fn next_from_pool(self, tourn: &Tournament, pool: &[PlayerId]) -> Option<PlayerId> {
         match self {
             Self::Default => {
-                let pool = players.collect::<Vec<_>>();
-                // First check least games
+                if let Some((id, games)) = min_games(tourn, pool)
+                    && games < tourn.game_config().calibration_games
                 {
-                    if let Some(player) = pool
-                        .iter()
-                        .min_by_key(|player| (player.stats().games(), player.id()))
-                        && player.stats().games() < tourn.game_config().calibration_games
-                    {
-                        return Some(player.id());
-                    }
-                }
-
-                {
-                    let mut pool = pool.into_iter().map(|p| p.id()).collect::<im::HashSet<_>>();
-
-                    if pool.len() <= 1 {
-                        return pool.into_iter().next();
-                    }
-
-                    let games = tourn.games().iter().rev();
-
-                    for game in games {
-                        for player in game.players() {
-                            pool.remove(&player.id());
-                            if pool.len() <= 1 {
-                                return pool.into_iter().next();
-                            }
-                        }
-                    }
-
-                    pool.into_iter().min()
+                    Some(id)
+                } else {
+                    longest_break(tourn, pool)
                 }
             }
-            Self::LeastGames => players
-                .min_by_key(|player| (player.stats().games(), player.id()))
-                .map(|player| player.id()),
-            Self::LongestBreak => {
-                let mut pool = players.map(|p| p.id()).collect::<im::HashSet<_>>();
+            Self::LongestBreak => longest_break(tourn, pool),
+            Self::LeastGames => Some(min_games(tourn, pool)?.0),
+        }
+    }
+}
 
-                if pool.len() <= 1 {
-                    return pool.into_iter().next();
-                }
+fn min_games(tourn: &Tournament, pool: &[PlayerId]) -> Option<(PlayerId, u32)> {
+    let (games, id) = pool
+        .iter()
+        .map(|id| (tourn.get_player_or_default_stats(*id).games(), *id))
+        .min()?;
+    Some((id, games))
+}
 
-                let games = tourn.games().iter().rev();
+fn longest_break(tourn: &Tournament, pool: &[PlayerId]) -> Option<PlayerId> {
+    let mut pool = pool.iter().copied().collect::<im::HashSet<_>>();
 
-                for game in games {
-                    for player in game.players() {
-                        pool.remove(&player.id());
-                        if pool.len() <= 1 {
-                            return pool.into_iter().next();
-                        }
-                    }
-                }
+    if pool.len() <= 1 {
+        return pool.into_iter().next();
+    }
 
-                pool.into_iter().min()
+    let games = tourn.games().iter().rev();
+
+    for game in games {
+        for player in game.players() {
+            pool.remove(&player.id());
+            if pool.len() <= 1 {
+                return pool.into_iter().next();
             }
         }
     }
+
+    pool.into_iter().min()
 }

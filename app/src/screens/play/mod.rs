@@ -1,4 +1,5 @@
 mod pod;
+mod pool;
 
 use commander_tournament_core::{
     game::{matchup::Matchup, next_mode::NextPlayerMode, record::GameRecord},
@@ -8,7 +9,7 @@ use commander_tournament_core::{
 use iced::{
     Element, Length,
     alignment::Vertical,
-    widget::{button, column, container, row, space, text},
+    widget::{button, column, container, row, rule, space, text},
 };
 use iced_tea::{Component, Model, Signal};
 use nerd_font_symbols::md;
@@ -20,6 +21,8 @@ use crate::{
     models::tournament::TournamentModel,
     style::{self, COLORS},
 };
+
+use self::pool::{NextPoolMsg, NextPoolPicker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::VariantArray, derive_more::Display)]
 pub enum PodMode {
@@ -36,6 +39,7 @@ pub enum PodMode {
 pub struct PlayState {
     mode: PodMode,
     next_mode: NextPlayerMode,
+    next_pool: NextPoolPicker,
     target_picker: DeckPicker,
     manual_pickers: [DeckPicker; 4],
     current_matchup: Option<Matchup>,
@@ -48,6 +52,7 @@ impl Default for PlayState {
         Self {
             mode: PodMode::AutoNext,
             next_mode: NextPlayerMode::Default,
+            next_pool: NextPoolPicker::default(),
             target_picker: DeckPicker::active_only("Search target deck for Seat 1...")
                 .with_width(Length::Fixed(320.0)),
             manual_pickers: core::array::from_fn(|_| DeckPicker::active_only("Search deck...")),
@@ -62,6 +67,7 @@ impl Default for PlayState {
 pub enum PlayMsg {
     SetMode(PodMode),
     SetNextMode(NextPlayerMode),
+    NextPool(NextPoolMsg),
     TargetPicker(DeckPickerMsg),
     PracticeDeck(PlayerId),
     ManualPicker(usize, DeckPickerMsg),
@@ -88,7 +94,13 @@ impl PlayState {
 
         let result = match self.mode {
             PodMode::AutoNext => {
-                if let Some(next_id) = self.next_mode.next_player(tournament) {
+                let pool = self.next_pool.effective_pool(tournament);
+                let next_id = if pool.is_empty() {
+                    self.next_mode.next_player(tournament)
+                } else {
+                    self.next_mode.next_from_pool(tournament, &pool)
+                };
+                if let Some(next_id) = next_id {
                     tournament.matchmaker().create_match(next_id)
                 } else {
                     self.error = Some("No eligible active decks available for auto-next.".to_owned());
@@ -146,6 +158,13 @@ impl Model for PlayState {
             PlayMsg::SetNextMode(next_mode) => {
                 self.next_mode = next_mode;
                 self.error = None;
+                Signal::done()
+            }
+            PlayMsg::NextPool(msg) => {
+                self.error = None;
+                if let Some(tournament) = context.tournament() {
+                    let _ = self.next_pool.update(msg, tournament)?;
+                }
                 Signal::done()
             }
             PlayMsg::TargetPicker(msg) => {
@@ -346,6 +365,33 @@ impl PlayState {
                     },
                 );
 
+                let selected_count = self.next_pool.selected_count(tournament);
+                let pool_label = if selected_count == 0 {
+                    "Deck Pool".to_owned()
+                } else {
+                    format!("Pool: {selected_count} selected")
+                };
+
+                let mut pool_controls = row![
+                    button(text(pool_label).size(12))
+                        .padding([6, 10])
+                        .style(style::segment_button(
+                            selected_count > 0 || self.next_pool.is_open(),
+                        ))
+                        .on_press(PlayMsg::NextPool(NextPoolMsg::ToggleOpen)),
+                ]
+                .spacing(4)
+                .align_y(Vertical::Center);
+
+                if selected_count > 0 {
+                    pool_controls = pool_controls.push(
+                        button(text(md::MD_CLOSE).size(14))
+                            .padding([4, 6])
+                            .style(style::icon_button)
+                            .on_press(PlayMsg::NextPool(NextPoolMsg::ClearSelection)),
+                    );
+                }
+
                 let mut gen_btn = button(
                     row![
                         text(md::MD_SHUFFLE_VARIANT).size(15),
@@ -361,11 +407,23 @@ impl PlayState {
                     gen_btn = gen_btn.on_press(PlayMsg::GeneratePod);
                 }
 
-                row![next_selector, space::horizontal(), gen_btn]
+                let toolbar_row = row![next_selector, pool_controls, space::horizontal(), gen_btn,]
                     .spacing(12)
                     .align_y(Vertical::Center)
+                    .width(Length::Fill);
+
+                if self.next_pool.is_open() {
+                    column![
+                        toolbar_row,
+                        rule::horizontal(1),
+                        self.next_pool.view(tournament).map(PlayMsg::NextPool),
+                    ]
+                    .spacing(12)
                     .width(Length::Fill)
                     .into()
+                } else {
+                    toolbar_row.into()
+                }
             }
             PodMode::TargetDeck => {
                 let picker = self.target_picker.view(tournament).map(PlayMsg::TargetPicker);
