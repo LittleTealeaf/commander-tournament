@@ -407,15 +407,10 @@ impl PlayState {
                     gen_btn = gen_btn.on_press(PlayMsg::GeneratePod);
                 }
 
-                let toolbar_row = row![
-                    next_selector,
-                    pool_controls,
-                    space::horizontal(),
-                    gen_btn,
-                ]
-                .spacing(12)
-                .align_y(Vertical::Center)
-                .width(Length::Fill);
+                let toolbar_row = row![next_selector, pool_controls, space::horizontal(), gen_btn,]
+                    .spacing(12)
+                    .align_y(Vertical::Center)
+                    .width(Length::Fill);
 
                 if self.next_pool.is_open() {
                     column![

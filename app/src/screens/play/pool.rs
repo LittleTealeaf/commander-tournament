@@ -11,9 +11,7 @@ use commander_tournament_core::{
 use iced::{
     Element, Length,
     alignment::Vertical,
-    widget::{
-        button, checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
-    },
+    widget::{button, checkbox, column, container, pick_list, row, scrollable, space, text, text_input},
 };
 use iced_tea::{Component, Model, Signal};
 use strum::VariantArray;
@@ -198,9 +196,7 @@ impl NextPoolPicker {
                 }
             }
             PoolColorFilterMode::Exact => {
-                if !self.color_filter.is_colorless()
-                    && info.color_identity() != self.color_filter
-                {
+                if !self.color_filter.is_colorless() && info.color_identity() != self.color_filter {
                     return false;
                 }
             }
@@ -349,11 +345,9 @@ impl Component for NextPoolPicker {
                 .size(12)
                 .color(COLORS.subtext0)
         } else {
-            text(format!(
-                "Restricting next deck to {selected_count} selected"
-            ))
-            .size(12)
-            .color(COLORS.blue)
+            text(format!("Restricting next deck to {selected_count} selected"))
+                .size(12)
+                .color(COLORS.blue)
         };
 
         let header_row = row![
@@ -535,10 +529,7 @@ impl Component for NextPoolPicker {
     }
 }
 
-fn render_pool_row(
-    player: RegisteredPlayer<'_>,
-    is_selected: bool,
-) -> Element<'_, NextPoolMsg> {
+fn render_pool_row(player: RegisteredPlayer<'_>, is_selected: bool) -> Element<'_, NextPoolMsg> {
     let id = player.id();
     let info = player.info();
     let stats = player.stats();
@@ -595,10 +586,7 @@ fn render_pool_row(
 
 #[cfg(test)]
 mod tests {
-    use commander_tournament_core::{
-        game::next_mode::NextPlayerMode,
-        player::info::PlayerInfo,
-    };
+    use commander_tournament_core::{game::next_mode::NextPlayerMode, player::info::PlayerInfo};
 
     use super::*;
 
@@ -609,14 +597,12 @@ mod tests {
             .register_player(
                 PlayerInfo::new("Atraxa".to_owned())
                     .with_description("Superfriends".to_owned())
-                    .with_color_identity(
-                        ColorIdentity::from_iter([
-                            MtgColor::White,
-                            MtgColor::Blue,
-                            MtgColor::Black,
-                            MtgColor::Green,
-                        ]),
-                    )
+                    .with_color_identity(ColorIdentity::from_iter([
+                        MtgColor::White,
+                        MtgColor::Blue,
+                        MtgColor::Black,
+                        MtgColor::Green,
+                    ]))
                     .with_bracket(Some(Bracket::Optimized))
                     .with_tags(["Control", "Counters"]),
             )
@@ -660,10 +646,7 @@ mod tests {
             )
             .expect("register archived");
 
-        (
-            tourn,
-            [id_atraxa, id_krenko, id_eldrazi, id_precon, id_archived],
-        )
+        (tourn, [id_atraxa, id_krenko, id_eldrazi, id_precon, id_archived])
     }
 
     fn filtered_ids(picker: &NextPoolPicker, tourn: &Tournament) -> Vec<PlayerId> {
