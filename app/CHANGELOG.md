@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.4.0...commander_tournament-v3.5.0) (2026-12-07)
+
+
+### Features
+
+* Add player pool filtering ([#255](https://github.com/LittleTealeaf/commander-tournament/issues/255)) ([b6896d8](https://github.com/LittleTealeaf/commander-tournament/commit/b6896d824040362501145616c315749c63526796))
+
 ## [3.4.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.3.0...commander_tournament-v3.4.0) (2026-11-28)
 
 
