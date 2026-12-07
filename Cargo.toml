@@ -55,3 +55,7 @@ allow_attributes_without_reason = "warn"
 strip = true
 lto = "thin"
 codegen-units = 1
+
+[profile.bench]
+debug = true
+strip = "none"
