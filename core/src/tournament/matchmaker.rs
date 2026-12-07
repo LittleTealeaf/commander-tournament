@@ -73,22 +73,22 @@ where
         let config = self.config();
         let game_config = self.tourn.game_config();
 
-        let pool = im::HashSet::<PlayerId>::from_iter(self.create_pool(player));
+        // Standard HashSet (or FxHashSet) avoids persistent-tree node allocations
+        let pool: std::collections::HashSet<PlayerId> = self.create_pool(player).into_iter().collect();
         let analytics = self.tourn.analytics().with_pool(|id| pool.contains(&id));
+
         let mut aggregate_stats = AggregateStats::from(stats);
         let mut performances = analytics.player_performance_all_others(player)?;
 
-        let mut players = Vec::with_capacity(POD_SIZE);
-        players.push(player);
+        // Stack-allocated array: zero heap allocation, no collect_array() needed
+        let mut game_players = [player; POD_SIZE];
 
-        let is_unranked = stats.games() < self.tourn.game_config().calibration_games;
-
+        let is_unranked = stats.games() < game_config.calibration_games;
         let mut count_unranked = usize::from(is_unranked);
         let mut count_precon = usize::from(info.is_precon());
-
         let max_unranked = usize::from(!(is_unranked && config.strict_calibrate)) * config.max_unranked;
 
-        for _ in 1..POD_SIZE {
+        for (i, slot) in game_players.iter_mut().enumerate().skip(1) {
             let id = self.next_player(
                 &aggregate_stats,
                 &performances,
@@ -96,31 +96,28 @@ where
                 count_precon >= config.max_precon,
             )?;
             let info = self.tourn.require_player_info(id)?;
+            *slot = id;
 
-            players.push(id);
-            performances.remove(&id);
+            // Skip updating `performances` and `aggregate_stats` on the final player
+            if i + 1 < POD_SIZE {
+                performances.remove(&id);
 
-            if let Ok(perfs) = analytics.player_performance(id) {
-                for (pl, per) in perfs {
-                    performances.entry(pl).and_modify(|entry| entry.add_assign(per));
+                if let Ok(perfs) = analytics.player_performance(id) {
+                    for (pl, per) in perfs {
+                        performances.entry(pl).and_modify(|entry| entry.add_assign(per));
+                    }
                 }
+
+                let stats = self.tourn.get_player_or_default_stats(id);
+                if info.is_precon() {
+                    count_precon += 1;
+                } else if stats.games() < game_config.calibration_games {
+                    count_unranked += 1;
+                }
+
+                aggregate_stats += stats;
             }
-
-            let stats = self.tourn.get_player_or_default_stats(id);
-
-            if info.is_precon() {
-                count_precon += 1;
-            } else if stats.games() < game_config.calibration_games {
-                count_unranked += 1;
-            }
-
-            aggregate_stats += stats;
         }
-
-        let game_players = players
-            .into_iter()
-            .collect_array()
-            .ok_or(TournamentError::NotEnoughPlayers)?;
 
         let game_players = if config.reorder_players {
             self.reorder_players(game_players)
@@ -207,33 +204,35 @@ where
     }
 
     fn reorder_players(&self, players: [PlayerId; POD_SIZE]) -> [PlayerId; POD_SIZE] {
-        let games = self.tourn.games().iter();
-        let slots = games.flat_map(|game| game.ids().into_iter().enumerate());
-        let filtered = slots.filter(|(_, id)| players.contains(id));
-        let counts = filtered.counts();
+        let mut counts = [[0usize; POD_SIZE]; POD_SIZE];
+
+        for game in self.tourn.games() {
+            for (pos, id) in game.ids().into_iter().enumerate() {
+                let matching_row = players.iter().zip(&mut counts).find(|&(&p, _)| p == id);
+
+                if let Some((_, player_counts)) = matching_row
+                    && let Some(cell) = player_counts.get_mut(pos)
+                {
+                    *cell += 1;
+                }
+            }
+        }
 
         let mut order = players;
         let mut occupied = [false; POD_SIZE];
 
-        for player in players {
-            let unoccupied = occupied
-                .iter()
-                .enumerate()
-                .filter(|(_, val)| !**val)
-                .map(|(pos, _)| pos);
+        for (player, player_counts) in players.into_iter().zip(counts) {
+            let best_slot = order
+                .iter_mut()
+                .zip(&mut occupied)
+                .zip(player_counts)
+                .filter(|((_, occ), _)| !**occ)
+                .min_by_key(|(_, count)| *count);
 
-            let Some(pos) =
-                unoccupied.min_by_key(|&pos| counts.get(&(pos, player)).copied().unwrap_or_default())
-            else {
-                continue;
-            };
-
-            let (Some(ord), Some(occ)) = (order.get_mut(pos), occupied.get_mut(pos)) else {
-                continue;
-            };
-
-            *ord = player;
-            *occ = true;
+            if let Some(((ord, occ), _)) = best_slot {
+                *ord = player;
+                *occ = true;
+            }
         }
 
         order
