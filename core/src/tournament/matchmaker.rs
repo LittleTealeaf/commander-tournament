@@ -56,12 +56,6 @@ where
         }
     }
 
-    fn config(&self) -> &MatchmakerConfig {
-        self.config
-            .as_ref()
-            .map_or_else(|| self.tourn.matchmaker_config(), |config| config)
-    }
-
     pub fn create_match(&self, player: PlayerId) -> Result<Matchup, TournamentError> {
         // Get Player Info
         let info = self.tourn.require_player_info(player)?;
@@ -111,6 +105,12 @@ where
         };
 
         self.tourn.create_match(game_players)
+    }
+
+    fn config(&self) -> &MatchmakerConfig {
+        self.config
+            .as_ref()
+            .map_or_else(|| self.tourn.matchmaker_config(), |config| config)
     }
 
     fn build_pool(
