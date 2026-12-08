@@ -112,6 +112,7 @@ pub(super) struct MatchmakerConfigDraft {
     pub(super) strict_calibrate: bool,
     pub(super) max_precon: String,
     pub(super) max_unranked: String,
+    pub(super) reorder_players: bool,
 }
 
 impl From<&MatchmakerConfig> for MatchmakerConfigDraft {
@@ -123,6 +124,7 @@ impl From<&MatchmakerConfig> for MatchmakerConfigDraft {
             strict_calibrate: cfg.strict_calibrate,
             max_precon: cfg.max_precon.to_string(),
             max_unranked: cfg.max_unranked.to_string(),
+            reorder_players: cfg.reorder_players,
         }
     }
 }
@@ -160,6 +162,7 @@ impl MatchmakerConfigDraft {
             min_pool_size,
             repeat_penalty,
             strict_calibrate: self.strict_calibrate,
+            reorder_players: self.reorder_players,
             max_precon,
             max_unranked,
         })

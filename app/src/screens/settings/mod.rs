@@ -43,6 +43,7 @@ pub enum SettingsMsg {
     MinPoolSizeChanged(String),
     RepeatPenaltyChanged(String),
     StrictCalibrateToggled(bool),
+    ReorderPlayersToggled(bool),
     MaxPreconChanged(String),
     MaxUnrankedChanged(String),
     ResetMatchmakerDefaults,
@@ -190,6 +191,11 @@ impl Model for SettingsState {
             }
             SettingsMsg::MaxUnrankedChanged(v) => {
                 self.ensure_mm_draft(context).max_unranked = v;
+                self.status_message = None;
+                Signal::done()
+            }
+            SettingsMsg::ReorderPlayersToggled(v) => {
+                self.ensure_mm_draft(context).reorder_players = v;
                 self.status_message = None;
                 Signal::done()
             }
@@ -399,6 +405,10 @@ fn render_matchmaker_config_card<'a>(draft: &MatchmakerConfigDraft) -> Element<'
                 .label("Strict calibration (pair unranked decks strictly with nearest Elo neighbors)")
                 .text_size(13)
                 .on_toggle(SettingsMsg::StrictCalibrateToggled),
+            checkbox(draft.reorder_players)
+                .label("Reorder Players to their least played seats")
+                .text_size(13)
+                .on_toggle(SettingsMsg::ReorderPlayersToggled),
             row![
                 space::horizontal(),
                 button(text("Reset Defaults").size(13))
