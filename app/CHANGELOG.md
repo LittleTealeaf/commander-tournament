@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.5.0...commander_tournament-v3.6.0) (2026-12-08)
+
+
+### Features
+
+* Re-order players to select least-used seats ([#258](https://github.com/LittleTealeaf/commander-tournament/issues/258)) ([b0114a1](https://github.com/LittleTealeaf/commander-tournament/commit/b0114a174265c6cf012d2cfbb959709e3dbf5c09))
+
 ## [3.5.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.4.0...commander_tournament-v3.5.0) (2026-12-07)
 
 
