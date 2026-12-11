@@ -26,7 +26,7 @@ impl Matchup {
 
     #[must_use]
     pub fn ids(&self) -> [PlayerId; 4] {
-        self.0.clone().map(|p| p.id())
+        self.0.each_ref().map(MatchPlayer::id)
     }
 
     pub fn record(self, winner: PlayerId) -> Result<GameRecord, TournamentError> {
