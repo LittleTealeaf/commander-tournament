@@ -6,11 +6,11 @@ use commander_tournament::{
         file::FileModelMsg,
         tournament::{TournamentMessage, TournamentModel},
     },
-    screens::play::{PlayMsg, PlayState, PodMode},
+    screens::play::{NextPoolMsg, PlayMsg, PlayState, PodMode, PoolSortField},
 };
 use commander_tournament_core::{
     game::next_mode::NextPlayerMode,
-    player::{PlayerId, info::PlayerInfo},
+    player::{PlayerId, bracket::Bracket, info::PlayerInfo},
     tournament::Tournament,
 };
 use iced_test::simulator;
@@ -160,4 +160,179 @@ fn auto_next_toolbar_previews_next_target_deck_and_updates_with_rule() -> anyhow
     }
 
     Ok(())
+}
+
+#[test]
+fn deck_pool_picker_sorts_by_selected_field_and_direction() -> anyhow::Result<()> {
+    let _guard = SIMULATOR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    let mut tournament = Tournament::new();
+    let alpha = tournament.register_player(PlayerInfo::new("Alpha".to_owned()).with_bracket(None))?;
+    let beta =
+        tournament.register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Core)))?;
+    let gamma = tournament
+        .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::Optimized)))?;
+    let delta = tournament
+        .register_player(PlayerInfo::new("Delta".to_owned()).with_bracket(Some(Bracket::Exhibition)))?;
+    // Epsilon has 0 games so the Auto-Next "Next target:" preview always points to Epsilon,
+    // leaving Alpha, Beta, Gamma, and Delta unique inside the pool list.
+    let _epsilon = tournament
+        .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Cedh)))?;
+
+    let bench1 = tournament.register_player(PlayerInfo::new("Bench 1".to_owned()).with_is_archived(true))?;
+    let bench2 = tournament.register_player(PlayerInfo::new("Bench 2".to_owned()).with_is_archived(true))?;
+    let bench3 = tournament.register_player(PlayerInfo::new("Bench 3".to_owned()).with_is_archived(true))?;
+
+    for (players, winner) in [
+        ([alpha, beta, gamma, delta], alpha),
+        ([beta, gamma, delta, bench1], beta),
+        ([gamma, delta, bench1, bench2], gamma),
+        ([delta, bench1, bench2, bench3], delta),
+    ] {
+        let game = tournament.create_match(players)?.record(winner)?;
+        tournament.record_game(game)?;
+    }
+
+    let mut model = TournamentModel::default();
+    model.update(
+        TournamentMessage::File(FileModelMsg::OpenNew(Box::new(tournament))),
+        (),
+    )?;
+
+    let mut state = PlayState::default();
+    state.update(PlayMsg::SetMode(PodMode::AutoNext), &model)?;
+    state.update(PlayMsg::NextPool(NextPoolMsg::ToggleOpen), &model)?;
+
+    let check_vertical_order = |state: &PlayState, names: &[&str], label: &str| -> anyhow::Result<()> {
+        let mut ui = simulator(state.view(&model));
+        let ys: Vec<f32> = names
+            .iter()
+            .map(|name| {
+                ui.find(*name)
+                    .map(|el| el.bounds().y)
+                    .map_err(|err| anyhow::anyhow!("{label}: '{name}' missing: {err:?}"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+
+        for pair in ys.windows(2) {
+            if let [top, bottom] = pair {
+                assert!(
+                    top < bottom,
+                    "{label}: expected vertical order {names:?}, got y positions {ys:?}"
+                );
+            }
+        }
+        Ok(())
+    };
+
+    // Default: Sort by Name ascending
+    {
+        let mut ui = simulator(state.view(&model));
+        let _ = ui
+            .find("1G · 100.0% WR · 1518 Elo")
+            .map_err(|err| anyhow::anyhow!("Alpha row summary missing: {err:?}"))?;
+    }
+    check_vertical_order(&state, &["Alpha", "Beta", "Delta", "Gamma"], "Name ascending")?;
+
+    // Games descending (Delta 4G, Gamma 3G, Beta 2G, Alpha 1G)
+    state.update(
+        PlayMsg::NextPool(NextPoolMsg::SortFieldChanged(PoolSortField::Games)),
+        &model,
+    )?;
+    check_vertical_order(&state, &["Delta", "Gamma", "Beta", "Alpha"], "Games descending")?;
+
+    // Toggle direction -> Games ascending
+    state.update(PlayMsg::NextPool(NextPoolMsg::ToggleSortDirection), &model)?;
+    check_vertical_order(&state, &["Alpha", "Beta", "Gamma", "Delta"], "Games ascending")?;
+
+    // Win Rate descending (Alpha 100%, Beta 50%, Gamma 33.3%, Delta 25%)
+    state.update(
+        PlayMsg::NextPool(NextPoolMsg::SortFieldChanged(PoolSortField::WinRate)),
+        &model,
+    )?;
+    check_vertical_order(
+        &state,
+        &["Alpha", "Beta", "Gamma", "Delta"],
+        "Win Rate descending",
+    )?;
+
+    // Bracket descending (Gamma B4 > Beta B2 > Delta B1 > Alpha unassigned)
+    state.update(
+        PlayMsg::NextPool(NextPoolMsg::SortFieldChanged(PoolSortField::Bracket)),
+        &model,
+    )?;
+    check_vertical_order(&state, &["Gamma", "Beta", "Delta", "Alpha"], "Bracket descending")?;
+
+    // Elo descending (Alpha > Beta > Gamma > Delta)
+    state.update(
+        PlayMsg::NextPool(NextPoolMsg::SortFieldChanged(PoolSortField::Elo)),
+        &model,
+    )?;
+    check_vertical_order(&state, &["Alpha", "Beta", "Gamma", "Delta"], "Elo descending")?;
+
+    // Last Played descending (Delta #4, Gamma #3, Beta #2, Alpha #1) and check rendered labels
+    state.update(
+        PlayMsg::NextPool(NextPoolMsg::SortFieldChanged(PoolSortField::LastPlayed)),
+        &model,
+    )?;
+    {
+        let mut ui = simulator(state.view(&model));
+        let _ = ui
+            .find("Never · 0G · — WR · 1500 Elo")
+            .map_err(|err| anyhow::anyhow!("Never summary missing for 0-game deck: {err:?}"))?;
+        let _ = ui
+            .find("Last #1 · 1G · 100.0% WR · 1518 Elo")
+            .map_err(|err| anyhow::anyhow!("Last #1 summary missing for Alpha: {err:?}"))?;
+    }
+    check_vertical_order(
+        &state,
+        &["Delta", "Gamma", "Beta", "Alpha"],
+        "Last Played descending",
+    )?;
+
+    // Toggle direction -> Last Played ascending
+    state.update(PlayMsg::NextPool(NextPoolMsg::ToggleSortDirection), &model)?;
+    check_vertical_order(
+        &state,
+        &["Alpha", "Beta", "Gamma", "Delta"],
+        "Last Played ascending",
+    )?;
+
+    Ok(())
+}
+
+#[test]
+fn pool_sort_field_display_formats_variants() {
+    assert_eq!(
+        PoolSortField::Name.to_string(),
+        "Sort: Name",
+        "PoolSortField::Name display mismatch"
+    );
+    assert_eq!(
+        PoolSortField::Elo.to_string(),
+        "Sort: Elo",
+        "PoolSortField::Elo display mismatch"
+    );
+    assert_eq!(
+        PoolSortField::WinRate.to_string(),
+        "Sort: Win Rate",
+        "PoolSortField::WinRate display mismatch"
+    );
+    assert_eq!(
+        PoolSortField::Games.to_string(),
+        "Sort: Games",
+        "PoolSortField::Games display mismatch"
+    );
+    assert_eq!(
+        PoolSortField::Bracket.to_string(),
+        "Sort: Bracket",
+        "PoolSortField::Bracket display mismatch"
+    );
+    assert_eq!(
+        PoolSortField::LastPlayed.to_string(),
+        "Sort: Last Played",
+        "PoolSortField::LastPlayed display mismatch"
+    );
 }
