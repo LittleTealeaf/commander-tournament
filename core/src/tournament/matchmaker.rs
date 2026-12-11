@@ -3,21 +3,18 @@ use core::cmp::Reverse;
 use ordered_float::NotNan;
 
 use crate::{
-    analytics::winloss::MatchPerformance,
     config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, matchup::Matchup},
-    player::{PlayerId, stats::PlayerStats},
+    player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, stats::PlayerStats},
     tournament::{Tournament, analytics::Analytics},
     utils::FastMap,
 };
 
-use super::super::player::info::PlayerInfo;
-
 #[derive(Debug, Clone, getset::WithSetters)]
 pub struct Matchmaker<'a, F>
 where
-    F: Fn(PlayerId, &PlayerInfo) -> bool,
+    F: Fn(LazyRegisteredPlayer<'_>) -> bool,
 {
     tourn: &'a Tournament,
     player_filter: F,
@@ -26,27 +23,27 @@ where
 
 impl Tournament {
     #[must_use]
-    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(PlayerId, &PlayerInfo) -> bool> {
+    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(LazyRegisteredPlayer<'_>) -> bool> {
         Matchmaker {
             tourn: self,
-            player_filter: |_, info| !info.is_archived(),
             config: None,
+            player_filter: |_| true,
         }
     }
 }
 
 impl<'a, F> Matchmaker<'a, F>
 where
-    F: Fn(PlayerId, &PlayerInfo) -> bool,
+    F: Fn(LazyRegisteredPlayer<'_>) -> bool,
 {
-    pub fn with_filter<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(PlayerId, &PlayerInfo) -> bool>
+    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(LazyRegisteredPlayer<'_>) -> bool>
     where
-        F2: Fn(PlayerId, &PlayerInfo) -> bool,
+        F2: Fn(LazyRegisteredPlayer<'_>) -> bool,
     {
         Matchmaker {
             tourn: self.tourn,
-            player_filter: move |id, info| (self.player_filter)(id, info) && filter(id, info),
             config: self.config,
+            player_filter: move |player| (self.player_filter)(player) && filter(player),
         }
     }
 
@@ -57,30 +54,29 @@ where
         }
     }
 
-    pub fn create_match(&self, player: PlayerId) -> Result<Matchup, TournamentError> {
+    pub fn create_match(&self, id: PlayerId) -> Result<Matchup, TournamentError> {
+        #[allow(clippy::cast_possible_truncation, reason = "POD_SIZE is always small")]
+        const U32_POD_SIZE: u32 = POD_SIZE as u32;
         // Get Player Info
-        let info = self.tourn.require_player_info(player)?;
-        let stats = self.tourn.get_player_or_default_stats(player);
+        let player = self.tourn.require_registered_player(id)?;
         let config = self.config();
-        let game_config = self.tourn.game_config();
 
-        let pool = self.build_pool(player, stats.elo(), config);
+        let pool = self.build_pool(&player, config);
         let analytics = self.tourn.analytics().with_pool(|id| pool.contains_key(&id));
-        let mut candidates = build_candidates(&analytics, &pool, player)?;
+        let mut candidates = build_candidates(&analytics, &pool, player.id())?;
 
-        let mut elo_sum = stats.elo();
+        let mut elo_sum = player.stats().elo();
         let mut count = 1u32;
-        let mut game_players = [(player, stats); POD_SIZE];
+        let mut game_players = [player; POD_SIZE];
 
-        let is_unranked = stats.games() < game_config.calibration_games;
-        let mut count_unranked = usize::from(is_unranked);
-        let mut count_precon = usize::from(info.is_precon());
-        let max_unranked = usize::from(!(is_unranked && config.strict_calibrate)) * config.max_unranked;
+        let mut count_unranked = usize::from(player.stats().is_unranked());
+        let mut count_precon = usize::from(player.info().is_precon());
+        let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
-        for (i, slot) in game_players.iter_mut().enumerate().skip(1) {
+        for slot in &mut game_players[1..] {
             let avg_elo = elo_sum / f64::from(count);
 
-            let (id, picked) = next_player(
+            let candidate = next_player(
                 &candidates,
                 avg_elo,
                 count_unranked >= max_unranked,
@@ -88,24 +84,25 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = (id, picked.entry.stats);
+            *slot = candidate.entry;
 
-            if i + 1 < POD_SIZE {
-                record_picked_player(&analytics, &mut candidates, id);
-                elo_sum += picked.entry.stats.elo();
+            if count + 1 < U32_POD_SIZE {
+                record_picked_player(&analytics, &mut candidates, candidate.entry.id());
+                elo_sum += candidate.entry.stats().elo();
                 count += 1;
-                count_precon += usize::from(picked.entry.info.is_precon());
-                count_unranked += usize::from(!picked.entry.info.is_precon() && picked.entry.is_unranked);
+                let is_precon = candidate.entry.info().is_precon();
+                count_precon += usize::from(is_precon);
+                count_unranked += usize::from(!is_precon && candidate.entry.stats().is_unranked());
             }
         }
 
-        let game_players = if config.reorder_players {
+        let player_ids = if config.reorder_players {
             reorder_players(game_players)
         } else {
-            game_players.map(|(id, _)| id)
+            game_players.map(|p| p.id())
         };
 
-        self.tourn.create_match(game_players)
+        self.tourn.create_match(player_ids)
     }
 
     fn config(&self) -> &MatchmakerConfig {
@@ -116,63 +113,43 @@ where
 
     fn build_pool(
         &self,
-        player: PlayerId,
-        target_elo: f64,
+        player: &RegisteredPlayer<'_>,
         config: &MatchmakerConfig,
-    ) -> FastMap<PlayerId, PoolEntry<'_>> {
-        let calibrate_games = self.tourn.game_config().calibration_games;
-
+    ) -> FastMap<PlayerId, RegisteredPlayer<'_>> {
+        let id = player.id();
+        let elo = player.stats().elo();
         let valid_players = self
             .tourn
-            .players()
-            .iter()
-            .filter(|(id, info)| **id != player && (self.player_filter)(**id, info));
+            .lazy_registered_players()
+            .filter(|&p| (self.player_filter)(p) && !p.info().is_archived() && p.id() != id)
+            .map(RegisteredPlayer::from);
 
-        let pool_candidates = valid_players.map(|(&id, info)| {
-            let stats = self.tourn.get_player_or_default_stats(id);
-            (
-                id,
-                PoolEntry {
-                    is_unranked: stats.games() < calibrate_games,
-                    stats,
-                    info,
-                },
-            )
-        });
-
-        let (pool, mut outliers): (Vec<_>, Vec<_>) = pool_candidates
-            .partition(|(_, entry)| (entry.stats.elo() - target_elo).abs() <= config.elo_range);
+        let (pool, mut outliers): (Vec<_>, Vec<_>) =
+            valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
 
         let needed = config.min_pool_size.saturating_sub(pool.len());
         if needed > 0 && !outliers.is_empty() {
             let nth = needed.min(outliers.len()).saturating_sub(1);
-            outliers.select_nth_unstable_by_key(nth, |(_, entry)| {
-                NotNan::new((entry.stats.elo() - target_elo).abs()).ok()
-            });
+            outliers
+                .select_nth_unstable_by_key(nth, |entry| NotNan::new((entry.stats().elo() - elo).abs()).ok());
         }
 
         pool.into_iter()
             .chain(outliers.into_iter().take(needed))
+            .map(|player| (player.id(), player))
             .collect()
     }
 }
 
 #[derive(Debug, Clone, Copy)]
-struct PoolEntry<'a> {
-    stats: &'a PlayerStats,
-    info: &'a PlayerInfo,
-    is_unranked: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
     played: u32,
-    entry: &'a PoolEntry<'a>,
+    entry: RegisteredPlayer<'a>,
 }
 
 fn build_candidates<'a, F>(
     analytics: &Analytics<F>,
-    pool: &'a FastMap<PlayerId, PoolEntry>,
+    pool: &'a FastMap<PlayerId, RegisteredPlayer<'a>>,
     player: PlayerId,
 ) -> Result<FastMap<PlayerId, Candidate<'a>>, TournamentError>
 where
@@ -186,8 +163,10 @@ where
             Some((
                 *id,
                 Candidate {
-                    played: u32::try_from(initial_perfs.get(id).map_or(0, MatchPerformance::played)).ok()?,
-                    entry,
+                    played: initial_perfs
+                        .get(id)
+                        .and_then(|perf| u32::try_from(perf.played()).ok())?,
+                    entry: *entry,
                 },
             ))
         })
@@ -203,25 +182,26 @@ fn next_player<'a>(
     deprioritize_unranked: bool,
     deprioritize_precon: bool,
     repeat_penalty: f64,
-) -> Result<(PlayerId, Candidate<'a>), TournamentError> {
+) -> Result<Candidate<'a>, TournamentError> {
     candidates
         .iter()
         .filter_map(|(&id, &cand)| {
-            let elo_diff = (cand.entry.stats.elo() - avg_elo).abs();
+            let stats = cand.entry.stats();
+            let elo_diff = (stats.elo() - avg_elo).abs();
             let penalty = cand.played as f64 * repeat_penalty;
             let score = NotNan::new(elo_diff + penalty).ok()?;
 
             let key = (
-                deprioritize_unranked && cand.entry.is_unranked,
-                deprioritize_precon && cand.entry.info.is_precon(),
+                deprioritize_unranked && stats.is_unranked(),
+                deprioritize_precon && cand.entry.info().is_precon(),
                 score,
                 id,
             );
 
-            Some((key, id, cand))
+            Some((key, cand))
         })
-        .min_by_key(|&(key, _, _)| key)
-        .map(|(_, id, cand)| (id, cand))
+        .min_by_key(|&(key, _)| key)
+        .map(|(_, cand)| cand)
         .ok_or(TournamentError::NotEnoughPlayers)
 }
 
@@ -245,7 +225,7 @@ fn record_picked_player<F>(
     }
 }
 
-fn reorder_players(players: [(PlayerId, &PlayerStats); POD_SIZE]) -> [PlayerId; POD_SIZE] {
+fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
     struct PlayerEntry<'a> {
         id: PlayerId,
         orig_idx: usize,
@@ -260,13 +240,17 @@ fn reorder_players(players: [(PlayerId, &PlayerStats); POD_SIZE]) -> [PlayerId; 
     }
 
     let mut orig_idx = 0usize;
-    let mut entries = players.map(|(id, stats)| {
-        let entry = PlayerEntry { id, orig_idx, stats };
+    let mut entries = players.map(|p| {
+        let entry = PlayerEntry {
+            id: p.id(),
+            orig_idx,
+            stats: p.stats(),
+        };
         orig_idx += 1;
         entry
     });
 
-    let mut seats = players.map(|(id, _)| id);
+    let mut seats = players.map(|p| p.id());
     let mut claimed = [false; POD_SIZE];
 
     for remaining in (1..=POD_SIZE).rev() {
@@ -289,11 +273,8 @@ fn reorder_players(players: [(PlayerId, &PlayerStats); POD_SIZE]) -> [PlayerId; 
                 };
 
                 if best.as_ref().is_none_or(|current| {
-                    (
-                        candidate.count,
-                        Reverse(candidate.orig_idx),
-                        Reverse(candidate.seat),
-                    ) > (current.count, Reverse(current.orig_idx), Reverse(current.seat))
+                    (Reverse(candidate.count), candidate.orig_idx, candidate.seat)
+                        < (Reverse(current.count), current.orig_idx, current.seat)
                 }) {
                     best = Some(candidate);
                 }

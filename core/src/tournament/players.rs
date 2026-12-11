@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     error::TournamentError,
     game::entry::GameEntry,
-    player::{PlayerId, RegisteredPlayer, info::PlayerInfo},
+    player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, info::PlayerInfo},
     tournament::Tournament,
     utils::FastMap,
 };
@@ -56,6 +56,11 @@ impl Tournament {
         Some(RegisteredPlayer::new(id, info, stats))
     }
 
+    pub fn require_registered_player(&self, id: PlayerId) -> Result<RegisteredPlayer<'_>, TournamentError> {
+        self.get_registered_player(id)
+            .ok_or(TournamentError::InvalidPlayerId(id))
+    }
+
     pub fn get_registered_players<I>(&self, ids: I) -> impl Iterator<Item = RegisteredPlayer<'_>>
     where
         I: IntoIterator<Item = PlayerId>,
@@ -63,10 +68,17 @@ impl Tournament {
         ids.into_iter().filter_map(|id| self.get_registered_player(id))
     }
 
-    pub fn registered_players(&self) -> impl Iterator<Item = RegisteredPlayer<'_>> {
+    pub fn lazy_registered_players(&self) -> impl Iterator<Item = LazyRegisteredPlayer<'_>> {
         self.players()
             .iter()
-            .map(|(id, info)| RegisteredPlayer::new(*id, info, self.get_player_or_default_stats(*id)))
+            .map(|(id, info)| LazyRegisteredPlayer::new(*id, info, self))
+    }
+
+    pub fn registered_players(&self) -> impl Iterator<Item = RegisteredPlayer<'_>> {
+        self.players().iter().map(|(id, info)| {
+            let stats = self.get_player_or_default_stats(*id);
+            RegisteredPlayer::new(*id, info, stats)
+        })
     }
 
     pub fn unregister_player(&mut self, id: PlayerId) -> Result<(), TournamentError> {

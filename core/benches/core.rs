@@ -103,7 +103,7 @@ fn create_match_filtered((tourn, target): (Tournament, PlayerId)) {
     let _ = black_box(
         tourn
             .matchmaker()
-            .with_filter(|_, info| !info.is_precon())
+            .filter_pool(|info| !info.info().is_precon())
             .create_match(black_box(target))
             .expect("create filtered match"),
     );
