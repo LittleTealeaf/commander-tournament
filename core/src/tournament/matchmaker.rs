@@ -1,5 +1,6 @@
 use core::cmp::Reverse;
 
+use itertools::{Either, Itertools};
 use ordered_float::NotNan;
 
 use crate::{
@@ -69,8 +70,7 @@ where
 
         let mut count_unranked = usize::from(player.is_unranked());
         let mut count_precon = usize::from(player.info().is_precon());
-        let max_unranked =
-            usize::from(!(player.is_unranked() && config.strict_calibrate)) * config.max_unranked;
+        let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
         for (i, slot) in game_players.iter_mut().enumerate().skip(1) {
             let avg_elo = elo_sum / f64::from(count);
@@ -120,23 +120,40 @@ where
         let valid_players = self
             .tourn
             .registered_players()
-            .filter(|p| p.id() != id && (self.player_filter)(p))
-            .map(|player| (player.id(), player));
+            .filter(|p| p.id() != id && (self.player_filter)(p));
 
-        let (pool, mut outliers): (Vec<_>, Vec<_>) =
-            valid_players.partition(|(_, entry)| (entry.stats().elo() - elo).abs() <= config.elo_range);
+        let (mut pool, mut outliers): (FastMap<_, _>, Vec<_>) = valid_players.partition_map(|entry| {
+            if (entry.stats().elo() - elo).abs() <= config.elo_range {
+                Either::Left((entry.id(), entry))
+            } else {
+                Either::Right(entry)
+            }
+        });
 
         let needed = config.min_pool_size.saturating_sub(pool.len());
         if needed > 0 && !outliers.is_empty() {
             let nth = needed.min(outliers.len()).saturating_sub(1);
-            outliers.select_nth_unstable_by_key(nth, |(_, entry)| {
-                NotNan::new((entry.stats().elo() - elo).abs()).ok()
-            });
+            outliers
+                .select_nth_unstable_by_key(nth, |entry| NotNan::new((entry.stats().elo() - elo).abs()).ok());
+            for entry in outliers.into_iter().take(needed) {
+                pool.insert(entry.id(), entry);
+            }
         }
+        pool
+        // valid_players.partition_map(|entry| ((entry.stats().elo() - elo).abs() <= config.elo_range));
 
-        pool.into_iter()
-            .chain(outliers.into_iter().take(needed))
-            .collect()
+        // let (pool, mut outliers): (Vec<_>, Vec<_>) =
+        //     valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
+        //
+        // let needed = config.min_pool_size.saturating_sub(pool.len());
+        // if needed > 0 && !outliers.is_empty() {
+        //     let nth = needed.min(outliers.len()).saturating_sub(1);
+        // }
+        //
+        // pool.into_iter()
+        //     .chain(outliers.into_iter().take(needed))
+        //     .map(|player| (player.id(), player))
+        //     .collect()
     }
 }
 
