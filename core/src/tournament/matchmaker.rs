@@ -42,7 +42,7 @@ where
     {
         Matchmaker {
             tourn: self.tourn,
-            config: self.config,
+            config: eelf.config,
             player_filter: move |player| (self.player_filter)(player) && filter(player),
         }
     }
@@ -71,10 +71,10 @@ where
         let mut count_precon = usize::from(player.info().is_precon());
         let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
-        for (i, slot) in game_players.iter_mut().enumerate().skip(1) {
+        for slot in &mut game_players[1..] {
             let avg_elo = elo_sum / f64::from(count);
 
-            let (id, picked) = next_player(
+            let candidate = next_player(
                 &candidates,
                 avg_elo,
                 count_unranked >= max_unranked,
@@ -82,15 +82,15 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = picked.entry;
+            *slot = candidate.entry;
 
-            if i + 1 < POD_SIZE {
-                record_picked_player(&analytics, &mut candidates, id);
-                elo_sum += picked.entry.stats().elo();
+            if count + 1 < POD_SIZE as u32 {
+                record_picked_player(&analytics, &mut candidates, candidate.entry.id());
+                elo_sum += candidate.entry.stats().elo();
                 count += 1;
-                let is_precon = picked.entry.info().is_precon();
+                let is_precon = candidate.entry.info().is_precon();
                 count_precon += usize::from(is_precon);
-                count_unranked += usize::from(!is_precon && picked.entry.is_unranked());
+                count_unranked += usize::from(!is_precon && candidate.entry.is_unranked());
             }
         }
 
@@ -179,7 +179,7 @@ fn next_player<'a>(
     deprioritize_unranked: bool,
     deprioritize_precon: bool,
     repeat_penalty: f64,
-) -> Result<(PlayerId, Candidate<'a>), TournamentError> {
+) -> Result<Candidate<'a>, TournamentError> {
     candidates
         .iter()
         .filter_map(|(&id, &cand)| {
@@ -194,10 +194,10 @@ fn next_player<'a>(
                 id,
             );
 
-            Some((key, id, cand))
+            Some((key, cand))
         })
-        .min_by_key(|&(key, _, _)| key)
-        .map(|(_, id, cand)| (id, cand))
+        .min_by_key(|&(key, _)| key)
+        .map(|(_, cand)| cand)
         .ok_or(TournamentError::NotEnoughPlayers)
 }
 
