@@ -1,3 +1,4 @@
+use core::cmp::Reverse;
 use std::collections::HashMap;
 
 use ordered_float::NotNan;
@@ -156,38 +157,91 @@ where
     }
 
     fn reorder_players(&self, players: [PlayerId; POD_SIZE]) -> [PlayerId; POD_SIZE] {
-        let mut counts = [[0usize; POD_SIZE]; POD_SIZE];
+        struct PlayerSeats {
+            id: PlayerId,
+            orig_idx: usize,
+            counts: [u32; POD_SIZE],
+        }
+
+        struct BestPick {
+            count: u32,
+            active_idx: usize,
+            orig_idx: usize,
+            seat: usize,
+        }
+
+        impl BestPick {
+            fn beats(&self, other: &Self) -> bool {
+                (self.count, Reverse(self.orig_idx), Reverse(self.seat))
+                    > (other.count, Reverse(other.orig_idx), Reverse(other.seat))
+            }
+        }
+
+        let mut orig_idx = 0usize;
+        let mut entries = players.map(|id| {
+            let entry = PlayerSeats {
+                id,
+                orig_idx,
+                counts: [0; POD_SIZE],
+            };
+            orig_idx += 1;
+            entry
+        });
 
         for game in self.tourn.games() {
             for (pos, id) in game.ids().into_iter().enumerate() {
-                let matching_row = players.iter().zip(&mut counts).find(|&(&p, _)| p == id);
-
-                if let Some((_, player_counts)) = matching_row
-                    && let Some(cell) = player_counts.get_mut(pos)
+                if let Some(entry) = entries.iter_mut().find(|e| e.id == id)
+                    && let Some(cell) = entry.counts.get_mut(pos)
                 {
                     *cell += 1;
                 }
             }
         }
 
-        let mut order = players;
-        let mut occupied = [false; POD_SIZE];
+        let mut seats = players;
+        let mut claimed = [false; POD_SIZE];
 
-        for (player, player_counts) in players.into_iter().zip(counts) {
-            let best_slot = order
-                .iter_mut()
-                .zip(&mut occupied)
-                .zip(player_counts)
-                .filter(|((_, occ), _)| !**occ)
-                .min_by_key(|(_, count)| *count);
+        for remaining in (1..=POD_SIZE).rev() {
+            let Some(active) = entries.get_mut(..remaining) else {
+                break;
+            };
+            let mut best: Option<BestPick> = None;
 
-            if let Some(((ord, occ), _)) = best_slot {
-                *ord = player;
-                *occ = true;
+            for (active_idx, entry) in active.iter().enumerate() {
+                for (seat, &count) in entry.counts.iter().enumerate() {
+                    if claimed.get(seat).copied().unwrap_or(true) {
+                        continue;
+                    }
+
+                    let candidate = BestPick {
+                        count,
+                        active_idx,
+                        orig_idx: entry.orig_idx,
+                        seat,
+                    };
+
+                    if best.as_ref().is_none_or(|current| candidate.beats(current)) {
+                        best = Some(candidate);
+                    }
+                }
             }
+
+            let Some(winner) = best else {
+                break;
+            };
+            if let (Some(entry), Some(dest), Some(flag)) = (
+                active.get(winner.active_idx),
+                seats.get_mut(winner.seat),
+                claimed.get_mut(winner.seat),
+            ) {
+                *dest = entry.id;
+                *flag = true;
+            }
+
+            active.swap(winner.active_idx, remaining - 1);
         }
 
-        order
+        seats
     }
 }
 

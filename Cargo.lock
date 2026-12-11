@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "commander_tournament"
-version = "3.6.0"
+version = "3.6.1"
 dependencies = [
  "anyhow",
  "approx",

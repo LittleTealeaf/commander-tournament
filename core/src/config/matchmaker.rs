@@ -17,7 +17,7 @@ pub struct MatchmakerConfig {
     pub max_precon: usize,
     /// Only effective when `strict_calibrate` is false
     pub max_unranked: usize,
-    /// Re-Orders players to the spot that they've played the least
+    /// Re-Orders players to prioritize spots they've played the least
     pub reorder_players: bool,
 }
 
