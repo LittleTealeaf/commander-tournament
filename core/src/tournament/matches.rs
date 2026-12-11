@@ -107,6 +107,7 @@ impl Tournament {
     pub(super) fn insert_game_record(&mut self, record: GameRecord) {
         let mut winner_tracked = false;
         let mom_alpha = self.game_config().momentum_alpha;
+        let calibration = self.game_config().calibration_games;
 
         for (seat, player) in record.matchup().players().iter().enumerate() {
             let stats = self
@@ -122,6 +123,7 @@ impl Tournament {
                 let momentum = mom_alpha * (-player.expected() - stats.momentum());
                 stats.add_loss(seat, *player.elo_loss(), momentum);
             }
+            stats.check_unranked(calibration);
         }
 
         self.games.push(record);

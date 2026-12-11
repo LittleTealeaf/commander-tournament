@@ -55,6 +55,8 @@ where
     }
 
     pub fn create_match(&self, id: PlayerId) -> Result<Matchup, TournamentError> {
+        #[allow(clippy::cast_possible_truncation, reason = "POD_SIZE is always small")]
+        const U32_POD_SIZE: u32 = POD_SIZE as u32;
         // Get Player Info
         let player = self.tourn.require_registered_player(id)?;
         let config = self.config();
@@ -67,7 +69,7 @@ where
         let mut count = 1u32;
         let mut game_players = [player; POD_SIZE];
 
-        let mut count_unranked = usize::from(player.is_unranked());
+        let mut count_unranked = usize::from(player.stats().is_unranked());
         let mut count_precon = usize::from(player.info().is_precon());
         let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
@@ -84,13 +86,13 @@ where
 
             *slot = candidate.entry;
 
-            if count + 1 < POD_SIZE as u32 {
+            if count + 1 < U32_POD_SIZE {
                 record_picked_player(&analytics, &mut candidates, candidate.entry.id());
                 elo_sum += candidate.entry.stats().elo();
                 count += 1;
                 let is_precon = candidate.entry.info().is_precon();
                 count_precon += usize::from(is_precon);
-                count_unranked += usize::from(!is_precon && candidate.entry.is_unranked());
+                count_unranked += usize::from(!is_precon && candidate.entry.stats().is_unranked());
             }
         }
 
@@ -183,12 +185,13 @@ fn next_player<'a>(
     candidates
         .iter()
         .filter_map(|(&id, &cand)| {
-            let elo_diff = (cand.entry.stats().elo() - avg_elo).abs();
+            let stats = cand.entry.stats();
+            let elo_diff = (stats.elo() - avg_elo).abs();
             let penalty = cand.played as f64 * repeat_penalty;
             let score = NotNan::new(elo_diff + penalty).ok()?;
 
             let key = (
-                deprioritize_unranked && cand.entry.is_unranked(),
+                deprioritize_unranked && stats.is_unranked(),
                 deprioritize_precon && cand.entry.info().is_precon(),
                 score,
                 id,

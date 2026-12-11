@@ -40,23 +40,11 @@ pub struct RegisteredPlayer<'a> {
     info: &'a PlayerInfo,
     #[getset(get_copy = "pub")]
     stats: &'a PlayerStats,
-    #[getset(get_copy = "pub")]
-    is_unranked: bool,
 }
 
 impl<'a> RegisteredPlayer<'a> {
-    pub(crate) const fn new(
-        id: PlayerId,
-        info: &'a PlayerInfo,
-        stats: &'a PlayerStats,
-        is_unranked: bool,
-    ) -> Self {
-        Self {
-            id,
-            info,
-            stats,
-            is_unranked,
-        }
+    pub(crate) const fn new(id: PlayerId, info: &'a PlayerInfo, stats: &'a PlayerStats) -> Self {
+        Self { id, info, stats }
     }
 }
 

@@ -10,6 +10,7 @@ pub struct PlayerStats {
     wins: u32,
     elo_peak: f64,
     momentum: f64,
+    is_unranked: bool,
     seats_played: [u32; POD_SIZE],
 }
 
@@ -22,6 +23,7 @@ impl PlayerStats {
             wins: 0,
             elo_peak: elo,
             momentum: 0.0,
+            is_unranked: true,
             seats_played: [0; POD_SIZE],
         }
     }
@@ -61,6 +63,12 @@ impl PlayerStats {
         }
         if let Some(count) = self.seats_played.get_mut(seat) {
             *count += 1;
+        }
+    }
+
+    pub(crate) const fn check_unranked(&mut self, games: u32) {
+        if self.is_unranked && self.games >= games {
+            self.is_unranked = false;
         }
     }
 }

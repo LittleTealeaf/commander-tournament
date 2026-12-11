@@ -53,8 +53,7 @@ impl Tournament {
     pub fn get_registered_player(&self, id: PlayerId) -> Option<RegisteredPlayer<'_>> {
         let info = self.get_player_info(&id)?;
         let stats = self.get_player_or_default_stats(id);
-        let is_unranked = stats.games() < self.game_config.calibration_games;
-        Some(RegisteredPlayer::new(id, info, stats, is_unranked))
+        Some(RegisteredPlayer::new(id, info, stats))
     }
 
     pub fn require_registered_player(&self, id: PlayerId) -> Result<RegisteredPlayer<'_>, TournamentError> {
@@ -72,8 +71,7 @@ impl Tournament {
     pub fn registered_players(&self) -> impl Iterator<Item = RegisteredPlayer<'_>> {
         self.players().iter().map(|(id, info)| {
             let stats = self.get_player_or_default_stats(*id);
-            let is_unranked = stats.games() < self.game_config.calibration_games;
-            RegisteredPlayer::new(*id, info, stats, is_unranked)
+            RegisteredPlayer::new(*id, info, stats)
         })
     }
 
