@@ -238,16 +238,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         tourn.record_entry(GameEntry::new(players, winner)?)?;
     }
 
-    // 7. NextPlayerMode: all modes + multiple distinct filters + explicit pool
-    let next_default = NextPlayerMode::Default.next_player(&tourn);
-    let next_least = NextPlayerMode::LeastGames.next_player(&tourn);
-    let next_break = NextPlayerMode::LongestBreak.next_player(&tourn);
-    let next_league = NextPlayerMode::Default
-        .next_player_with_filter(&tourn, |p| !p.info().is_archived() && p.info().has_tag("league"));
-    let next_high_bracket = NextPlayerMode::LeastGames.next_player_with_filter(&tourn, |p| {
-        p.info().bracket().is_some_and(|b| b >= Bracket::Upgraded)
-    });
-    let next_from_subset = NextPlayerMode::LongestBreak.next_from_pool(&tourn, &[p0, p1, p2, p3, p4, p5]);
+    // 7. NextPlayerMode via Matchmaker: all modes + multiple distinct filters + explicit pool
+    let next_default = tourn.matchmaker().next_player(NextPlayerMode::Default);
+    let next_least = tourn.matchmaker().next_player(NextPlayerMode::LeastGames);
+    let next_break = tourn.matchmaker().next_player(NextPlayerMode::LongestBreak);
+    let next_league = tourn
+        .matchmaker()
+        .filter_pool(|p| p.info().has_tag("league"))
+        .next_player(NextPlayerMode::Default);
+    let next_high_bracket = tourn
+        .matchmaker()
+        .filter_pool(|p| p.info().bracket().is_some_and(|b| b >= Bracket::Upgraded))
+        .next_player(NextPlayerMode::LeastGames);
+    let next_from_subset = tourn
+        .matchmaker()
+        .next_from_pool(NextPlayerMode::LongestBreak, &[p0, p1, p2, p3, p4, p5]);
     println!(
         "NextPlayerMode: default={next_default:?}, least={next_least:?}, break={next_break:?}, \
          league={next_league:?}, high_bracket={next_high_bracket:?}, subset={next_from_subset:?}"

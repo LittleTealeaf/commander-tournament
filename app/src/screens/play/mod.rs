@@ -93,9 +93,9 @@ impl PlayState {
     fn next_auto_player(&self, tournament: &Tournament) -> Option<PlayerId> {
         let pool = self.next_pool.effective_pool(tournament);
         if pool.is_empty() {
-            self.next_mode.next_player(tournament)
+            tournament.matchmaker().next_player(self.next_mode)
         } else {
-            self.next_mode.next_from_pool(tournament, &pool)
+            tournament.matchmaker().next_from_pool(self.next_mode, &pool)
         }
     }
 

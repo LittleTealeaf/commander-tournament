@@ -978,7 +978,7 @@ mod tests {
         assert_eq!(pool.len(), 2, "foreign ID must be filtered out");
         assert!(!pool.contains(&foreign_id));
 
-        let next = NextPlayerMode::Default.next_from_pool(&tourn, &pool);
+        let next = tourn.matchmaker().next_from_pool(NextPlayerMode::Default, &pool);
         assert!(
             next.is_some_and(|id| pool.contains(&id)),
             "next_from_pool must pick from the custom pool"
