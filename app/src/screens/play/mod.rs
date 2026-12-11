@@ -43,6 +43,7 @@ pub struct PlayState {
     target_picker: DeckPicker,
     manual_pickers: [DeckPicker; 4],
     current_matchup: Option<Matchup>,
+    current_target: Option<PlayerId>,
     selected_winner: Option<usize>,
     error: Option<String>,
 }
@@ -53,10 +54,10 @@ impl Default for PlayState {
             mode: PodMode::AutoNext,
             next_mode: NextPlayerMode::Default,
             next_pool: NextPoolPicker::default(),
-            target_picker: DeckPicker::active_only("Search target deck for Seat 1...")
-                .with_width(Length::Fixed(320.0)),
+            target_picker: DeckPicker::active_only("Search target deck...").with_width(Length::Fixed(320.0)),
             manual_pickers: core::array::from_fn(|_| DeckPicker::active_only("Search deck...")),
             current_matchup: None,
+            current_target: None,
             selected_winner: None,
             error: None,
         }
@@ -88,20 +89,23 @@ pub enum PlayOut {
 }
 
 impl PlayState {
+    fn next_auto_player(&self, tournament: &Tournament) -> Option<PlayerId> {
+        let pool = self.next_pool.effective_pool(tournament);
+        if pool.is_empty() {
+            self.next_mode.next_player(tournament)
+        } else {
+            self.next_mode.next_from_pool(tournament, &pool)
+        }
+    }
+
     fn generate_pod(&mut self, tournament: &Tournament) {
         self.error = None;
         self.selected_winner = None;
 
-        let result = match self.mode {
+        let (result, target_id) = match self.mode {
             PodMode::AutoNext => {
-                let pool = self.next_pool.effective_pool(tournament);
-                let next_id = if pool.is_empty() {
-                    self.next_mode.next_player(tournament)
-                } else {
-                    self.next_mode.next_from_pool(tournament, &pool)
-                };
-                if let Some(next_id) = next_id {
-                    tournament.matchmaker().create_match(next_id)
+                if let Some(next_id) = self.next_auto_player(tournament) {
+                    (tournament.matchmaker().create_match(next_id), None)
                 } else {
                     self.error = Some("No eligible active decks available for auto-next.".to_owned());
                     return;
@@ -109,7 +113,7 @@ impl PlayState {
             }
             PodMode::TargetDeck => {
                 if let Some(target_id) = self.target_picker.selected() {
-                    tournament.matchmaker().create_match(target_id)
+                    (tournament.matchmaker().create_match(target_id), Some(target_id))
                 } else {
                     self.error = Some("Select a target deck first.".to_owned());
                     return;
@@ -121,13 +125,14 @@ impl PlayState {
                     self.error = Some("Select a deck for all 4 seats.".to_owned());
                     return;
                 };
-                tournament.create_match([a, b, c, d])
+                (tournament.create_match([a, b, c, d]), None)
             }
         };
 
         match result {
             Ok(matchup) => {
                 self.current_matchup = Some(matchup);
+                self.current_target = target_id;
             }
             Err(err) => {
                 self.error = Some(err.to_string());
@@ -208,6 +213,7 @@ impl Model for PlayState {
             }
             PlayMsg::ClearPod => {
                 self.current_matchup = None;
+                self.current_target = None;
                 self.selected_winner = None;
                 self.error = None;
                 Signal::done()
@@ -219,6 +225,7 @@ impl Model for PlayState {
                 let Some(matchup) = self.current_matchup.take() else {
                     return Signal::done();
                 };
+                self.current_target = None;
                 let Some(winner_id) = matchup.ids().get(seat_idx).copied() else {
                     return Signal::done();
                 };
@@ -298,7 +305,7 @@ impl Component for PlayState {
             layout = layout.push(pod::render_pod_section(
                 tournament,
                 &refreshed,
-                self.mode,
+                self.current_target,
                 self.selected_winner,
             ));
         } else {
@@ -407,10 +414,31 @@ impl PlayState {
                     gen_btn = gen_btn.on_press(PlayMsg::GeneratePod);
                 }
 
-                let toolbar_row = row![next_selector, pool_controls, space::horizontal(), gen_btn,]
+                let mut toolbar_row = row![next_selector, pool_controls, space::horizontal()]
                     .spacing(12)
                     .align_y(Vertical::Center)
                     .width(Length::Fill);
+
+                if let Some(next_id) = self.next_auto_player(tournament) {
+                    let next_name = tournament
+                        .get_player_display_name(&next_id)
+                        .unwrap_or_else(|| format!("Deck {next_id:?}"));
+
+                    let next_preview = row![
+                        text(md::MD_TARGET).size(13).color(COLORS.blue),
+                        text("Next target:").size(12).color(COLORS.subtext0),
+                        button(text(next_name).font(FONT_MEDIUM).size(12).color(COLORS.text))
+                            .padding([2, 4])
+                            .style(style::icon_button)
+                            .on_press(PlayMsg::InspectDeck(next_id)),
+                    ]
+                    .spacing(4)
+                    .align_y(Vertical::Center);
+
+                    toolbar_row = toolbar_row.push(next_preview);
+                }
+
+                let toolbar_row = toolbar_row.push(gen_btn);
 
                 if self.next_pool.is_open() {
                     column![

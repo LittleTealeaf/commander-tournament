@@ -1,6 +1,6 @@
 use commander_tournament_core::{
     game::{match_player::MatchPlayer, matchup::Matchup},
-    player::info::PlayerInfo,
+    player::{PlayerId, info::PlayerInfo},
     tournament::Tournament,
 };
 use iced::{
@@ -16,12 +16,12 @@ use crate::{
     style::{self, COLORS, bracket_accent},
 };
 
-use super::{PlayMsg, PodMode};
+use super::PlayMsg;
 
 pub(super) fn render_pod_section<'a>(
     tournament: &Tournament,
     matchup: &Matchup,
-    mode: PodMode,
+    target_player: Option<PlayerId>,
     selected_winner: Option<usize>,
 ) -> iced::Element<'a, PlayMsg> {
     let cards = matchup.players().iter().enumerate().fold(
@@ -30,7 +30,7 @@ pub(super) fn render_pod_section<'a>(
             .width(Length::Fill)
             .height(Length::Fixed(300.0)),
         |r, (seat_idx, mp)| {
-            let is_target = mode == PodMode::TargetDeck && seat_idx == 0;
+            let is_target = target_player == Some(mp.id());
             let is_winner = selected_winner == Some(seat_idx);
             r.push(render_seat_card(tournament, seat_idx, mp, is_target, is_winner))
         },
