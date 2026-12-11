@@ -22,6 +22,8 @@ pub enum TournamentError {
     RecordNoEloData,
     #[error("Invalid Format")]
     InvalidFormat,
+    #[error("Reordering Failed")]
+    ReorderingFailed,
 }
 
 pub type TournResult<T> = Result<T, TournamentError>;
