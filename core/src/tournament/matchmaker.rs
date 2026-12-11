@@ -27,7 +27,7 @@ impl Tournament {
         Matchmaker {
             tourn: self,
             config: None,
-            player_filter: |player: &RegisteredPlayer<'_>| !player.info().is_archived(),
+            player_filter: |_| true,
         }
     }
 }
@@ -36,7 +36,7 @@ impl<'a, F> Matchmaker<'a, F>
 where
     F: Fn(&RegisteredPlayer<'_>) -> bool,
 {
-    pub fn with_filter<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(&RegisteredPlayer<'_>) -> bool>
+    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(&RegisteredPlayer<'_>) -> bool>
     where
         F2: Fn(&RegisteredPlayer<'_>) -> bool,
     {
@@ -82,7 +82,7 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = *picked.entry;
+            *slot = picked.entry;
 
             if i + 1 < POD_SIZE {
                 record_picked_player(&analytics, &mut candidates, id);
@@ -119,7 +119,7 @@ where
         let valid_players = self
             .tourn
             .registered_players()
-            .filter(|p| p.id() != id && (self.player_filter)(p));
+            .filter(|p| !p.info().is_archived() && (self.player_filter)(p) && p.id() != id);
 
         let (pool, mut outliers): (Vec<_>, Vec<_>) =
             valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
@@ -141,7 +141,7 @@ where
 #[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
     played: u32,
-    entry: &'a RegisteredPlayer<'a>,
+    entry: RegisteredPlayer<'a>,
 }
 
 fn build_candidates<'a, F>(
@@ -163,7 +163,7 @@ where
                     played: initial_perfs
                         .get(id)
                         .and_then(|perf| u32::try_from(perf.played()).ok())?,
-                    entry,
+                    entry: *entry,
                 },
             ))
         })
