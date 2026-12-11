@@ -1,6 +1,5 @@
 use core::cmp::Reverse;
 
-use itertools::{Either, Itertools};
 use ordered_float::NotNan;
 
 use crate::{
@@ -122,38 +121,20 @@ where
             .registered_players()
             .filter(|p| p.id() != id && (self.player_filter)(p));
 
-        let (mut pool, mut outliers): (FastMap<_, _>, Vec<_>) = valid_players.partition_map(|entry| {
-            if (entry.stats().elo() - elo).abs() <= config.elo_range {
-                Either::Left((entry.id(), entry))
-            } else {
-                Either::Right(entry)
-            }
-        });
+        let (pool, mut outliers): (Vec<_>, Vec<_>) =
+            valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
 
         let needed = config.min_pool_size.saturating_sub(pool.len());
         if needed > 0 && !outliers.is_empty() {
             let nth = needed.min(outliers.len()).saturating_sub(1);
             outliers
                 .select_nth_unstable_by_key(nth, |entry| NotNan::new((entry.stats().elo() - elo).abs()).ok());
-            for entry in outliers.into_iter().take(needed) {
-                pool.insert(entry.id(), entry);
-            }
         }
-        pool
-        // valid_players.partition_map(|entry| ((entry.stats().elo() - elo).abs() <= config.elo_range));
 
-        // let (pool, mut outliers): (Vec<_>, Vec<_>) =
-        //     valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
-        //
-        // let needed = config.min_pool_size.saturating_sub(pool.len());
-        // if needed > 0 && !outliers.is_empty() {
-        //     let nth = needed.min(outliers.len()).saturating_sub(1);
-        // }
-        //
-        // pool.into_iter()
-        //     .chain(outliers.into_iter().take(needed))
-        //     .map(|player| (player.id(), player))
-        //     .collect()
+        pool.into_iter()
+            .chain(outliers.into_iter().take(needed))
+            .map(|player| (player.id(), player))
+            .collect()
     }
 }
 
