@@ -59,7 +59,6 @@ where
         // Get Player Info
         let player = self.tourn.require_registered_player(id)?;
         let config = self.config();
-        let game_config = self.tourn.game_config();
 
         let pool = self.build_pool(&player, config);
         let analytics = self.tourn.analytics().with_pool(|id| pool.contains_key(&id));
@@ -69,10 +68,10 @@ where
         let mut count = 1u32;
         let mut game_players = [player; POD_SIZE];
 
-        let is_unranked = player.stats().games() < game_config.calibration_games;
-        let mut count_unranked = usize::from(is_unranked);
+        let mut count_unranked = usize::from(player.is_unranked());
         let mut count_precon = usize::from(player.info().is_precon());
-        let max_unranked = usize::from(!(is_unranked && config.strict_calibrate)) * config.max_unranked;
+        let max_unranked =
+            usize::from(!(player.is_unranked() && config.strict_calibrate)) * config.max_unranked;
 
         for (i, slot) in game_players.iter_mut().enumerate().skip(1) {
             let avg_elo = elo_sum / f64::from(count);
@@ -91,8 +90,9 @@ where
                 record_picked_player(&analytics, &mut candidates, id);
                 elo_sum += picked.entry.stats().elo();
                 count += 1;
-                count_precon += usize::from(picked.entry.info().is_precon());
-                count_unranked += usize::from(!picked.entry.info().is_precon() && picked.entry.is_unranked());
+                let is_precon = picked.entry.info().is_precon();
+                count_precon += usize::from(is_precon);
+                count_unranked += usize::from(!is_precon && picked.entry.is_unranked());
             }
         }
 
@@ -163,7 +163,9 @@ where
             Some((
                 *id,
                 Candidate {
-                    played: u32::try_from(initial_perfs.get(id).map_or(0, MatchPerformance::played)).ok()?,
+                    played: initial_perfs
+                        .get(id)
+                        .and_then(|perf| u32::try_from(perf.played()).ok())?,
                     entry,
                 },
             ))
