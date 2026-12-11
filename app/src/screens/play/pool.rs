@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use commander_tournament_core::{
     player::{
@@ -14,6 +14,7 @@ use iced::{
     widget::{button, checkbox, column, container, pick_list, row, scrollable, space, text, text_input},
 };
 use iced_tea::{Component, Model, Signal};
+use nerd_font_symbols::md;
 use strum::VariantArray;
 
 use crate::{
@@ -71,10 +72,27 @@ impl PoolTagFilter {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::VariantArray, derive_more::Display)]
+pub enum PoolSortField {
+    #[default]
+    #[display("Sort: Name")]
+    Name,
+    #[display("Sort: Elo")]
+    Elo,
+    #[display("Sort: Win Rate")]
+    WinRate,
+    #[display("Sort: Games")]
+    Games,
+    #[display("Sort: Bracket")]
+    Bracket,
+    #[display("Sort: Last Played")]
+    LastPlayed,
+}
+
+#[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,
-    reason = "Independent UI drawer and filter toggle flags"
+    reason = "Independent UI drawer and filter/sort toggle flags"
 )]
 pub struct NextPoolPicker {
     open: bool,
@@ -87,6 +105,27 @@ pub struct NextPoolPicker {
     include_precons: bool,
     include_archived: bool,
     selected_only: bool,
+    sort_by: PoolSortField,
+    sort_asc: bool,
+}
+
+impl Default for NextPoolPicker {
+    fn default() -> Self {
+        Self {
+            open: false,
+            selected: BTreeSet::new(),
+            search: String::new(),
+            color_filter: ColorIdentity::COLORLESS,
+            color_mode: PoolColorFilterMode::Includes,
+            bracket_filter: PoolBracketFilter::All,
+            tag_filter: PoolTagFilter::All,
+            include_precons: false,
+            include_archived: false,
+            selected_only: false,
+            sort_by: PoolSortField::Name,
+            sort_asc: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -101,6 +140,8 @@ pub enum NextPoolMsg {
     ToggleIncludePrecons(bool),
     ToggleIncludeArchived(bool),
     ToggleSelectedOnly(bool),
+    SortFieldChanged(PoolSortField),
+    ToggleSortDirection,
     ClearFilters,
     ToggleDeck(PlayerId),
     SelectFiltered,
@@ -224,22 +265,66 @@ impl NextPoolPicker {
         true
     }
 
-    fn filtered_players<'a>(&self, tournament: &'a Tournament) -> Vec<RegisteredPlayer<'a>> {
+    fn filtered_players_with_last_played<'a>(
+        &self,
+        tournament: &'a Tournament,
+    ) -> (Vec<RegisteredPlayer<'a>>, Option<HashMap<PlayerId, usize>>) {
         let search_lower = self.search.trim().to_lowercase();
         let mut players: Vec<RegisteredPlayer<'a>> = tournament
             .registered_players()
             .filter(|player| self.matches_filters(player, &search_lower))
             .collect();
-        players.sort_by(|a, b| {
+        let last_played = (self.sort_by == PoolSortField::LastPlayed).then(|| last_played_map(tournament));
+        sort_players(&mut players, self.sort_by, self.sort_asc, last_played.as_ref());
+        (players, last_played)
+    }
+
+    fn filtered_players<'a>(&self, tournament: &'a Tournament) -> Vec<RegisteredPlayer<'a>> {
+        self.filtered_players_with_last_played(tournament).0
+    }
+}
+
+fn last_played_map(tournament: &Tournament) -> HashMap<PlayerId, usize> {
+    let mut map = HashMap::new();
+    for (game_idx, game) in tournament.games().iter().enumerate() {
+        for player in game.players() {
+            map.insert(player.id(), game_idx);
+        }
+    }
+    map
+}
+
+fn sort_players(
+    players: &mut [RegisteredPlayer<'_>],
+    field: PoolSortField,
+    asc: bool,
+    last_played: Option<&HashMap<PlayerId, usize>>,
+) {
+    players.sort_by(|a, b| {
+        let ord = match field {
+            PoolSortField::Name => a
+                .info()
+                .display_name()
+                .to_lowercase()
+                .cmp(&b.info().display_name().to_lowercase()),
+            PoolSortField::Elo => a.stats().elo().total_cmp(&b.stats().elo()),
+            PoolSortField::WinRate => a.stats().wr_unwrap().total_cmp(&b.stats().wr_unwrap()),
+            PoolSortField::Games => a.stats().games().cmp(&b.stats().games()),
+            PoolSortField::Bracket => a.info().bracket().cmp(&b.info().bracket()),
+            PoolSortField::LastPlayed => last_played
+                .and_then(|m| m.get(&a.id()).copied())
+                .cmp(&last_played.and_then(|m| m.get(&b.id()).copied())),
+        };
+        let ord = if asc { ord } else { ord.reverse() };
+        ord.then_with(|| {
             a.info()
                 .display_name()
                 .to_lowercase()
                 .cmp(&b.info().display_name().to_lowercase())
-                .then_with(|| a.info().name().cmp(b.info().name()))
-                .then_with(|| a.id().cmp(&b.id()))
-        });
-        players
-    }
+        })
+        .then_with(|| a.info().name().cmp(b.info().name()))
+        .then_with(|| a.id().cmp(&b.id()))
+    });
 }
 
 impl Model for NextPoolPicker {
@@ -303,6 +388,15 @@ impl Model for NextPoolPicker {
             NextPoolMsg::ToggleSelectedOnly(only) => {
                 self.selected_only = only;
             }
+            NextPoolMsg::SortFieldChanged(field) => {
+                if self.sort_by != field {
+                    self.sort_by = field;
+                    self.sort_asc = matches!(field, PoolSortField::Name);
+                }
+            }
+            NextPoolMsg::ToggleSortDirection => {
+                self.sort_asc = !self.sort_asc;
+            }
             NextPoolMsg::ClearFilters => {
                 self.clear_filters();
             }
@@ -332,7 +426,7 @@ impl Model for NextPoolPicker {
 
 impl Component for NextPoolPicker {
     fn render<'a>(&'a self, context: Self::Context<'a>) -> Element<'a, Self::Message> {
-        let filtered = self.filtered_players(context);
+        let (filtered, last_played) = self.filtered_players_with_last_played(context);
         let filtered_count = filtered.len();
         let selected_count = self.selected_count(context);
         let filtered_selected_count = filtered
@@ -381,7 +475,7 @@ impl Component for NextPoolPicker {
             NextPoolMsg::BracketFilterChanged,
         )
         .text_size(12)
-        .width(Length::Fixed(160.0))
+        .width(Length::Fixed(150.0))
         .padding([8, 10]);
 
         let tag_picker = pick_list(
@@ -390,8 +484,27 @@ impl Component for NextPoolPicker {
             NextPoolMsg::TagFilterChanged,
         )
         .text_size(12)
-        .width(Length::Fixed(150.0))
+        .width(Length::Fixed(140.0))
         .padding([8, 10]);
+
+        let sort_picker = pick_list(
+            PoolSortField::VARIANTS,
+            Some(self.sort_by),
+            NextPoolMsg::SortFieldChanged,
+        )
+        .text_size(12)
+        .width(Length::Fixed(160.0))
+        .padding([8, 10]);
+
+        let sort_dir_icon = if self.sort_asc {
+            md::MD_SORT_ASCENDING
+        } else {
+            md::MD_SORT_DESCENDING
+        };
+        let sort_dir_btn = button(text(sort_dir_icon).size(14))
+            .padding([7, 10])
+            .style(style::secondary_button)
+            .on_press(NextPoolMsg::ToggleSortDirection);
 
         let mut clear_filters_btn = button(text("Clear Filters").size(12))
             .padding([7, 12])
@@ -400,10 +513,17 @@ impl Component for NextPoolPicker {
             clear_filters_btn = clear_filters_btn.on_press(NextPoolMsg::ClearFilters);
         }
 
-        let filter_row_1 = row![search_box, bracket_picker, tag_picker, clear_filters_btn]
-            .spacing(8)
-            .align_y(Vertical::Center)
-            .width(Length::Fill);
+        let filter_row_1 = row![
+            search_box,
+            bracket_picker,
+            tag_picker,
+            sort_picker,
+            sort_dir_btn,
+            clear_filters_btn,
+        ]
+        .spacing(8)
+        .align_y(Vertical::Center)
+        .width(Length::Fill);
 
         let colorless_only = self.color_mode == PoolColorFilterMode::ColorlessOnly;
         let exact_match = self.color_mode == PoolColorFilterMode::Exact;
@@ -513,7 +633,12 @@ impl Component for NextPoolPicker {
                 .into_iter()
                 .fold(column![].spacing(6).width(Length::Fill), |col, player| {
                     let is_selected = self.selected.contains(&player.id());
-                    col.push(render_pool_row(player, is_selected))
+                    let last_played_badge = last_played.as_ref().map_or(LastPlayedBadge::Hidden, |map| {
+                        map.get(&player.id())
+                            .copied()
+                            .map_or(LastPlayedBadge::Never, LastPlayedBadge::Game)
+                    });
+                    col.push(render_pool_row(player, is_selected, last_played_badge))
                 })
                 .into()
         };
@@ -529,7 +654,18 @@ impl Component for NextPoolPicker {
     }
 }
 
-fn render_pool_row(player: RegisteredPlayer<'_>, is_selected: bool) -> Element<'_, NextPoolMsg> {
+#[derive(Debug, Clone, Copy)]
+enum LastPlayedBadge {
+    Hidden,
+    Never,
+    Game(usize),
+}
+
+fn render_pool_row(
+    player: RegisteredPlayer<'_>,
+    is_selected: bool,
+    last_played_badge: LastPlayedBadge,
+) -> Element<'_, NextPoolMsg> {
     let id = player.id();
     let info = player.info();
     let stats = player.stats();
@@ -560,11 +696,23 @@ fn render_pool_row(player: RegisteredPlayer<'_>, is_selected: bool) -> Element<'
         label_row = label_row.push(pill("Archived", COLORS.overlay1));
     }
 
-    label_row = label_row.push(space::horizontal()).push(
-        text(format!("{}G · {:.0} Elo", stats.games(), stats.elo()))
-            .size(11)
-            .color(COLORS.subtext0),
-    );
+    let wr_text = stats
+        .wr()
+        .map_or_else(|| "— WR".to_owned(), |wr| format!("{:.1}% WR", wr * 100.0));
+    let summary_text = match last_played_badge {
+        LastPlayedBadge::Game(game_idx) => format!(
+            "Last #{} · {}G · {wr_text} · {:.0} Elo",
+            game_idx + 1,
+            stats.games(),
+            stats.elo(),
+        ),
+        LastPlayedBadge::Never => format!("Never · {}G · {wr_text} · {:.0} Elo", stats.games(), stats.elo()),
+        LastPlayedBadge::Hidden => format!("{}G · {wr_text} · {:.0} Elo", stats.games(), stats.elo()),
+    };
+
+    label_row = label_row
+        .push(space::horizontal())
+        .push(text(summary_text).size(11).color(COLORS.subtext0));
 
     let row_btn = button(label_row)
         .padding([2, 4])
@@ -834,6 +982,246 @@ mod tests {
         assert!(
             next.is_some_and(|id| pool.contains(&id)),
             "next_from_pool must pick from the custom pool"
+        );
+    }
+
+    fn tournament_with_varied_stats() -> (Tournament, [PlayerId; 5]) {
+        let mut tourn = Tournament::new();
+
+        let alpha = tourn
+            .register_player(PlayerInfo::new("Alpha".to_owned()).with_bracket(None))
+            .expect("register alpha");
+        let beta = tourn
+            .register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Core)))
+            .expect("register beta");
+        let gamma = tourn
+            .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::Optimized)))
+            .expect("register gamma");
+        let delta = tourn
+            .register_player(PlayerInfo::new("Delta".to_owned()).with_bracket(Some(Bracket::Exhibition)))
+            .expect("register delta");
+        let epsilon = tourn
+            .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Cedh)))
+            .expect("register epsilon");
+
+        let bench1 = tourn
+            .register_player(PlayerInfo::new("Bench 1".to_owned()).with_is_archived(true))
+            .expect("register bench1");
+        let bench2 = tourn
+            .register_player(PlayerInfo::new("Bench 2".to_owned()).with_is_archived(true))
+            .expect("register bench2");
+        let bench3 = tourn
+            .register_player(PlayerInfo::new("Bench 3".to_owned()).with_is_archived(true))
+            .expect("register bench3");
+
+        for (players, winner) in [
+            ([alpha, beta, gamma, delta], alpha),
+            ([beta, gamma, delta, bench1], beta),
+            ([gamma, delta, bench1, bench2], gamma),
+            ([delta, bench1, bench2, bench3], delta),
+        ] {
+            let game = tourn
+                .create_match(players)
+                .expect("create match")
+                .record(winner)
+                .expect("record winner");
+            tourn.record_game(game).expect("record game");
+        }
+
+        (tourn, [alpha, beta, gamma, delta, epsilon])
+    }
+
+    #[test]
+    fn default_sort_is_name_ascending_and_toggles_direction() {
+        let (tourn, [atraxa, krenko, eldrazi, precon, archived]) = sample_tournament();
+        let mut picker = NextPoolPicker::default();
+
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![atraxa, krenko, eldrazi],
+            "default sort should be ascending by display name"
+        );
+
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle sort direction");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![eldrazi, krenko, atraxa],
+            "toggling sort direction should reverse name order"
+        );
+
+        let _ = picker
+            .update(NextPoolMsg::ToggleIncludePrecons(true), &tourn)
+            .expect("include precons");
+        let _ = picker
+            .update(NextPoolMsg::ToggleIncludeArchived(true), &tourn)
+            .expect("include archived");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![eldrazi, archived, krenko, precon, atraxa],
+            "descending name order should include precons and archived"
+        );
+
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle sort direction back to ascending");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![atraxa, precon, krenko, archived, eldrazi],
+            "ascending name order should include precons and archived"
+        );
+    }
+
+    #[test]
+    fn sort_by_elo_win_rate_games_bracket_and_last_played() {
+        let (tourn, [alpha, beta, gamma, delta, epsilon]) = tournament_with_varied_stats();
+        let mut picker = NextPoolPicker::default();
+
+        // Name default (ascending)
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![alpha, beta, delta, epsilon, gamma],
+            "Name ascending order should be Alpha, Beta, Delta, Epsilon, Gamma"
+        );
+
+        // Games: Delta (4), Gamma (3), Beta (2), Alpha (1), Epsilon (0)
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::Games), &tourn)
+            .expect("sort by games");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![delta, gamma, beta, alpha, epsilon],
+            "Games should default to descending"
+        );
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle games asc");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![epsilon, alpha, beta, gamma, delta],
+            "Games ascending should place fewest games first"
+        );
+
+        // WinRate: Alpha (100%), Beta (50%), Gamma (33.3%), Delta (25%), Epsilon (None -> 0%)
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::WinRate), &tourn)
+            .expect("sort by win rate");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![alpha, beta, gamma, delta, epsilon],
+            "Win Rate should default to descending"
+        );
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle win rate asc");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![epsilon, delta, gamma, beta, alpha],
+            "Win Rate ascending should place lowest win rate first"
+        );
+
+        // Bracket: Cedh (5, Epsilon) > Optimized (4, Gamma) > Core (2, Beta) > Exhibition (1, Delta) > None (Alpha)
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::Bracket), &tourn)
+            .expect("sort by bracket");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![epsilon, gamma, beta, delta, alpha],
+            "Bracket should default to descending"
+        );
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle bracket asc");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![alpha, delta, beta, gamma, epsilon],
+            "Bracket ascending should place None and lowest brackets first"
+        );
+
+        // LastPlayed: Delta (#4) > Gamma (#3) > Beta (#2) > Alpha (#1) > Epsilon (Never)
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::LastPlayed), &tourn)
+            .expect("sort by last played");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![delta, gamma, beta, alpha, epsilon],
+            "Last Played should default to most recently played first"
+        );
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle last played asc");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![epsilon, alpha, beta, gamma, delta],
+            "Last Played ascending should place never-played and oldest first"
+        );
+
+        // Elo: Alpha > Beta > Gamma > Epsilon (1500) > Delta
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::Elo), &tourn)
+            .expect("sort by elo");
+        let mut expected_elo_desc = [alpha, beta, gamma, delta, epsilon];
+        expected_elo_desc.sort_by(|a, b| {
+            tourn
+                .get_player_or_default_stats(*b)
+                .elo()
+                .total_cmp(&tourn.get_player_or_default_stats(*a).elo())
+        });
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            expected_elo_desc,
+            "Elo should default to descending"
+        );
+        assert_eq!(
+            expected_elo_desc,
+            [alpha, beta, gamma, epsilon, delta],
+            "Elo ordering should distinguish all 5 decks"
+        );
+
+        let _ = picker
+            .update(NextPoolMsg::ToggleSortDirection, &tourn)
+            .expect("toggle elo asc");
+        let mut expected_elo_asc = expected_elo_desc;
+        expected_elo_asc.reverse();
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            expected_elo_asc,
+            "Elo ascending should reverse Elo order"
+        );
+
+        // Re-selecting the active field keeps the current sort direction
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::Elo), &tourn)
+            .expect("re-select elo");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            expected_elo_asc,
+            "re-selecting the already-active sort field should preserve direction"
+        );
+
+        // Sort controls are not filters and are preserved across ClearFilters
+        assert!(
+            !picker.has_active_filters(),
+            "changing sort field/direction should not mark filters as active"
+        );
+        let _ = picker
+            .update(NextPoolMsg::ClearFilters, &tourn)
+            .expect("clear filters");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            expected_elo_asc,
+            "ClearFilters should preserve sort field and direction"
+        );
+
+        // Switching back to Name resets direction to ascending
+        let _ = picker
+            .update(NextPoolMsg::SortFieldChanged(PoolSortField::Name), &tourn)
+            .expect("sort by name again");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![alpha, beta, delta, epsilon, gamma],
+            "switching back to Name should reset direction to ascending"
         );
     }
 }

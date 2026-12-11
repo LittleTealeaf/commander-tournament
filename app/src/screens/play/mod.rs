@@ -22,7 +22,8 @@ use crate::{
     style::{self, COLORS},
 };
 
-use self::pool::{NextPoolMsg, NextPoolPicker};
+use self::pool::NextPoolPicker;
+pub use self::pool::{NextPoolMsg, PoolBracketFilter, PoolSortField, PoolTagFilter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::VariantArray, derive_more::Display)]
 pub enum PodMode {
