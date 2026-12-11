@@ -61,7 +61,7 @@ where
         let config = self.config();
         let game_config = self.tourn.game_config();
 
-        let pool = self.build_pool(player, config);
+        let pool = self.build_pool(&player, config);
         let analytics = self.tourn.analytics().with_pool(|id| pool.contains_key(&id));
         let mut candidates = build_candidates(&analytics, &pool, player.id())?;
 
@@ -113,7 +113,7 @@ where
 
     fn build_pool(
         &self,
-        player: RegisteredPlayer<'_>,
+        player: &RegisteredPlayer<'_>,
         config: &MatchmakerConfig,
     ) -> FastMap<PlayerId, RegisteredPlayer<'_>> {
         let valid_players = self
