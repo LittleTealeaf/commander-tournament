@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.7.0...commander_tournament_core-v2.7.1) (2026-12-11)
+
+
+### Performance Improvements
+
+* Stop cloning MatchPlayer in Matchup::ids ([#275](https://github.com/LittleTealeaf/commander-tournament/issues/275)) ([3fcc052](https://github.com/LittleTealeaf/commander-tournament/commit/3fcc0523a6cf3a728c45e59b5a3ef9beb6ae23c5))
+
 ## [2.7.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.6.0...commander_tournament_core-v2.7.0) (2026-12-11)
 
 
