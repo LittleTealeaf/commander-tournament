@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     error::TournamentError,
     game::entry::GameEntry,
-    player::{PlayerId, RegisteredPlayer, info::PlayerInfo},
+    player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, info::PlayerInfo},
     tournament::Tournament,
     utils::FastMap,
 };
@@ -66,6 +66,12 @@ impl Tournament {
         I: IntoIterator<Item = PlayerId>,
     {
         ids.into_iter().filter_map(|id| self.get_registered_player(id))
+    }
+
+    pub fn lazy_registered_players(&self) -> impl Iterator<Item = LazyRegisteredPlayer<'_>> {
+        self.players()
+            .iter()
+            .map(|(id, info)| LazyRegisteredPlayer::new(*id, info, self))
     }
 
     pub fn registered_players(&self) -> impl Iterator<Item = RegisteredPlayer<'_>> {

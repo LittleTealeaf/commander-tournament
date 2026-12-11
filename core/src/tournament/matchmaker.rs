@@ -6,7 +6,7 @@ use crate::{
     config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, matchup::Matchup},
-    player::{PlayerId, RegisteredPlayer, stats::PlayerStats},
+    player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, stats::PlayerStats},
     tournament::{Tournament, analytics::Analytics},
     utils::FastMap,
 };
@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug, Clone, getset::WithSetters)]
 pub struct Matchmaker<'a, F>
 where
-    F: Fn(RegisteredPlayer<'_>) -> bool,
+    F: Fn(LazyRegisteredPlayer<'_>) -> bool,
 {
     tourn: &'a Tournament,
     player_filter: F,
@@ -23,7 +23,7 @@ where
 
 impl Tournament {
     #[must_use]
-    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(RegisteredPlayer<'_>) -> bool> {
+    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(LazyRegisteredPlayer<'_>) -> bool> {
         Matchmaker {
             tourn: self,
             config: None,
@@ -34,11 +34,11 @@ impl Tournament {
 
 impl<'a, F> Matchmaker<'a, F>
 where
-    F: Fn(RegisteredPlayer<'_>) -> bool,
+    F: Fn(LazyRegisteredPlayer<'_>) -> bool,
 {
-    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(RegisteredPlayer<'_>) -> bool>
+    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(LazyRegisteredPlayer<'_>) -> bool>
     where
-        F2: Fn(RegisteredPlayer<'_>) -> bool,
+        F2: Fn(LazyRegisteredPlayer<'_>) -> bool,
     {
         Matchmaker {
             tourn: self.tourn,
@@ -84,7 +84,7 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = candidate.entry;
+            *slot = candidate.entry.into();
 
             if count + 1 < U32_POD_SIZE {
                 record_picked_player(&analytics, &mut candidates, candidate.entry.id());
@@ -115,12 +115,12 @@ where
         &self,
         player: &RegisteredPlayer<'_>,
         config: &MatchmakerConfig,
-    ) -> FastMap<PlayerId, RegisteredPlayer<'_>> {
+    ) -> FastMap<PlayerId, LazyRegisteredPlayer<'_>> {
         let id = player.id();
         let elo = player.stats().elo();
         let valid_players = self
             .tourn
-            .registered_players()
+            .lazy_registered_players()
             .filter(|&p| (self.player_filter)(p) && !p.info().is_archived() && p.id() != id);
 
         let (pool, mut outliers): (Vec<_>, Vec<_>) =
@@ -143,12 +143,12 @@ where
 #[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
     played: u32,
-    entry: RegisteredPlayer<'a>,
+    entry: LazyRegisteredPlayer<'a>,
 }
 
 fn build_candidates<'a, F>(
     analytics: &Analytics<F>,
-    pool: &'a FastMap<PlayerId, RegisteredPlayer<'a>>,
+    pool: &'a FastMap<PlayerId, LazyRegisteredPlayer<'a>>,
     player: PlayerId,
 ) -> Result<FastMap<PlayerId, Candidate<'a>>, TournamentError>
 where

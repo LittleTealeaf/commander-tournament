@@ -2,7 +2,10 @@ use core::fmt::Display;
 
 use serde::{Deserialize, Serialize};
 
-use crate::player::{info::PlayerInfo, stats::PlayerStats};
+use crate::{
+    player::{info::PlayerInfo, stats::PlayerStats},
+    tournament::Tournament,
+};
 
 pub mod bracket;
 pub mod color;
@@ -51,6 +54,36 @@ impl<'a> RegisteredPlayer<'a> {
 impl Display for RegisteredPlayer<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{}", self.info.display_name())
+    }
+}
+
+#[derive(Clone, Copy, Debug, getset::CopyGetters)]
+pub struct LazyRegisteredPlayer<'a> {
+    #[getset(get_copy = "pub")]
+    id: PlayerId,
+    #[getset(get_copy = "pub")]
+    info: &'a PlayerInfo,
+    tourn: &'a Tournament,
+}
+
+impl<'a> LazyRegisteredPlayer<'a> {
+    pub(crate) const fn new(id: PlayerId, info: &'a PlayerInfo, tourn: &'a Tournament) -> Self {
+        Self { id, info, tourn }
+    }
+
+    #[must_use]
+    pub fn stats(&self) -> &'a PlayerStats {
+        self.tourn.get_player_or_default_stats(self.id)
+    }
+}
+
+impl<'a> From<LazyRegisteredPlayer<'a>> for RegisteredPlayer<'a> {
+    fn from(value: LazyRegisteredPlayer<'a>) -> Self {
+        Self {
+            id: value.id,
+            info: value.info,
+            stats: value.stats(),
+        }
     }
 }
 
