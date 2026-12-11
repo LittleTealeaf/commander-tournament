@@ -65,12 +65,14 @@ where
         let analytics = self.tourn.analytics().with_pool(|id| pool.contains_key(&id));
         let mut candidates = build_candidates(&analytics, &pool, player.id())?;
 
+        let is_precon = player.info().is_precon();
+
         let mut elo_sum = player.stats().elo();
         let mut count = 1u32;
-        let mut game_players = [player; POD_SIZE];
+        let mut game_players = [Candidate::new(player); POD_SIZE];
 
         let mut count_unranked = usize::from(player.stats().is_unranked());
-        let mut count_precon = usize::from(player.info().is_precon());
+        let mut count_precon = usize::from(is_precon);
         let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
         for slot in &mut game_players[1..] {
@@ -84,22 +86,21 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = candidate.entry;
+            *slot = candidate;
 
             if count + 1 < U32_POD_SIZE {
-                record_picked_player(&analytics, &mut candidates, candidate.entry.id());
-                elo_sum += candidate.entry.stats().elo();
+                record_picked_player(&analytics, &mut candidates, candidate.id);
+                elo_sum += candidate.stats.elo();
                 count += 1;
-                let is_precon = candidate.entry.info().is_precon();
-                count_precon += usize::from(is_precon);
-                count_unranked += usize::from(!is_precon && candidate.entry.stats().is_unranked());
+                count_precon += usize::from(candidate.is_precon);
+                count_unranked += usize::from(!candidate.is_precon && candidate.stats.is_unranked());
             }
         }
 
         let player_ids = if config.reorder_players {
             reorder_players(game_players)
         } else {
-            game_players.map(|p| p.id())
+            game_players.map(|p| p.id)
         };
 
         self.tourn.create_match(player_ids)
@@ -143,8 +144,21 @@ where
 
 #[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
+    id: PlayerId,
     played: u32,
-    entry: RegisteredPlayer<'a>,
+    is_precon: bool,
+    stats: &'a PlayerStats,
+}
+
+impl<'a> Candidate<'a> {
+    fn new(player: RegisteredPlayer<'a>) -> Self {
+        Self {
+            id: player.id(),
+            played: 0,
+            is_precon: player.info().is_precon(),
+            stats: player.stats(),
+        }
+    }
 }
 
 fn build_candidates<'a, F>(
@@ -163,10 +177,12 @@ where
             Some((
                 *id,
                 Candidate {
+                    id: *id,
                     played: initial_perfs
                         .get(id)
                         .and_then(|perf| u32::try_from(perf.played()).ok())?,
-                    entry: *entry,
+                    is_precon: entry.info().is_precon(),
+                    stats: entry.stats(),
                 },
             ))
         })
@@ -186,14 +202,13 @@ fn next_player<'a>(
     candidates
         .iter()
         .filter_map(|(&id, &cand)| {
-            let stats = cand.entry.stats();
-            let elo_diff = (stats.elo() - avg_elo).abs();
+            let elo_diff = (cand.stats.elo() - avg_elo).abs();
             let penalty = cand.played as f64 * repeat_penalty;
             let score = NotNan::new(elo_diff + penalty).ok()?;
 
             let key = (
-                deprioritize_unranked && stats.is_unranked(),
-                deprioritize_precon && cand.entry.info().is_precon(),
+                deprioritize_unranked && cand.stats.is_unranked(),
+                deprioritize_precon && cand.is_precon,
                 score,
                 id,
             );
@@ -225,7 +240,7 @@ fn record_picked_player<F>(
     }
 }
 
-fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
+fn reorder_players(players: [Candidate<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
     struct PlayerEntry<'a> {
         id: PlayerId,
         orig_idx: usize,
@@ -242,15 +257,15 @@ fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_
     let mut orig_idx = 0usize;
     let mut entries = players.map(|p| {
         let entry = PlayerEntry {
-            id: p.id(),
+            id: p.id,
             orig_idx,
-            stats: p.stats(),
+            stats: p.stats,
         };
         orig_idx += 1;
         entry
     });
 
-    let mut seats = players.map(|p| p.id());
+    let mut seats = players.map(|p| p.id);
     let mut claimed = [false; POD_SIZE];
 
     for remaining in (1..=POD_SIZE).rev() {
