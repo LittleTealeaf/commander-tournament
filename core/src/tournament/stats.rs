@@ -1,16 +1,15 @@
-use std::collections::HashMap;
-
 use crate::{
     error::TournamentError,
     player::{PlayerId, stats::PlayerStats},
     tournament::Tournament,
+    utils::FastMap,
 };
 
 impl Tournament {
     pub fn recalculate_stats(&mut self) -> Result<(), TournamentError> {
         self.default_stats = PlayerStats::new(self.game_config().initial_elo);
 
-        let mut stats = HashMap::new();
+        let mut stats = FastMap::default();
         let mut games = Vec::new();
 
         core::mem::swap(&mut self.stats, &mut stats);

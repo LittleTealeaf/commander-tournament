@@ -83,6 +83,8 @@ mod aggregated_identity {
 
 mod player_vs_player_performance {
 
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
@@ -105,10 +107,7 @@ mod player_vs_player_performance {
             .unwrap()
             .collect_vec();
 
-        let ids = perfs
-            .iter()
-            .map(|(p, _)| p.id())
-            .collect::<im::HashSet<PlayerId>>();
+        let ids = perfs.iter().map(|(p, _)| p.id()).collect::<BTreeSet<PlayerId>>();
 
         assert!(ids.contains(&id_active));
         assert!(!ids.contains(&id_hidden));
@@ -132,10 +131,7 @@ mod player_vs_player_performance {
             .unwrap()
             .collect_vec();
 
-        let ids = perfs
-            .iter()
-            .map(|(p, _)| p.id())
-            .collect::<im::HashSet<PlayerId>>();
+        let ids = perfs.iter().map(|(p, _)| p.id()).collect::<BTreeSet<PlayerId>>();
 
         assert!(ids.contains(&id_active));
         assert!(!ids.contains(&id_hidden));

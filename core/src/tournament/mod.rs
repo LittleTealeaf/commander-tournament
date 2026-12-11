@@ -6,7 +6,7 @@ mod players;
 mod serialize;
 mod stats;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use self::serialize::SerializedTournament;
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
     error::TournamentError,
     game::{entry::GameEntry, record::GameRecord},
     player::{PlayerId, info::PlayerInfo, stats::PlayerStats},
+    utils::FastMap,
 };
 use backwards_compat::backwards_compat;
 
@@ -22,10 +23,10 @@ use backwards_compat::backwards_compat;
 )]
 #[backwards_compat(via(SerializedTournament), try_from)]
 pub struct Tournament {
-    stats: HashMap<PlayerId, PlayerStats>,
+    stats: FastMap<PlayerId, PlayerStats>,
     default_stats: PlayerStats,
-    players: HashMap<PlayerId, PlayerInfo>,
-    player_names: im::HashMap<String, PlayerId>,
+    players: BTreeMap<PlayerId, PlayerInfo>,
+    player_names: FastMap<String, PlayerId>,
     games: Vec<GameRecord>,
     #[getset(get = "pub")]
     game_config: GameConfig,
@@ -44,10 +45,10 @@ impl Tournament {
     pub fn new() -> Self {
         let game_config = GameConfig::default();
         Self {
-            stats: HashMap::default(),
+            stats: FastMap::default(),
             default_stats: PlayerStats::new(game_config.initial_elo),
-            players: HashMap::default(),
-            player_names: im::HashMap::default(),
+            players: BTreeMap::new(),
+            player_names: FastMap::default(),
             games: Vec::new(),
             game_config,
             matchmaker_config: MatchmakerConfig::default(),

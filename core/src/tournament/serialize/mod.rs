@@ -1,7 +1,7 @@
 mod v7;
 mod v8;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use backwards_compat::backwards_compat;
 use itertools::Itertools;
@@ -51,12 +51,7 @@ impl From<&Tournament> for SerializedTournament {
         Self {
             game_config: value.game_config.clone(),
             matchmaker_config: value.matchmaker_config.clone(),
-            players: value
-                .players
-                .iter()
-                .map(|(a, b)| (*a, b.clone()))
-                .sorted_by_key(|(id, _)| *id)
-                .collect(),
+            players: value.players.iter().map(|(a, b)| (*a, b.clone())).collect(),
             games: value.games.iter().map(GameEntry::from).collect(),
         }
     }
@@ -68,7 +63,7 @@ impl TryFrom<SerializedTournament> for Tournament {
         let mut tournament = Self {
             game_config: value.game_config,
             matchmaker_config: value.matchmaker_config,
-            players: HashMap::from_iter(value.players),
+            players: BTreeMap::from_iter(value.players),
             ..Self::default()
         };
         tournament.reload()?;

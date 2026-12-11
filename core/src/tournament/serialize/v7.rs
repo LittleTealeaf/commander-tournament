@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde::Deserializer;
 
@@ -22,7 +22,7 @@ use backwards_compat::backwards_compat;
 )]
 pub struct V7Tournament {
     #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
-    pub players: HashMap<PlayerId, PlayerInfo>,
+    pub players: BTreeMap<PlayerId, PlayerInfo>,
     #[serde(alias = "gms")]
     pub games: Vec<GameEntry>,
     #[serde(default, alias = "gc")]
@@ -49,7 +49,7 @@ struct V6Tournament {
     #[serde(alias = "cfg")]
     config: TournamentConfig,
     #[serde(deserialize_with = "player_info_deserialize", alias = "pls")]
-    players: HashMap<PlayerId, PlayerInfo>,
+    players: BTreeMap<PlayerId, PlayerInfo>,
     #[serde(alias = "gms")]
     games: Vec<GameEntry>,
 }
@@ -72,7 +72,7 @@ impl From<V6Tournament> for V7Tournament {
 }
 
 #[cold]
-fn player_info_deserialize<'de, D>(deserializer: D) -> Result<HashMap<PlayerId, PlayerInfo>, D::Error>
+fn player_info_deserialize<'de, D>(deserializer: D) -> Result<BTreeMap<PlayerId, PlayerInfo>, D::Error>
 where
     D: Deserializer<'de>,
 {

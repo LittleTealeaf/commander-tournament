@@ -1,6 +1,4 @@
-use std::collections::HashMap;
-
-use itertools::Itertools;
+use std::collections::BTreeMap;
 
 use crate::{
     analytics::aggregate::AggregateStats,
@@ -9,6 +7,7 @@ use crate::{
         color::{ColorIdentity, MtgColor},
     },
     tournament::analytics::Analytics,
+    utils::sum_into_btree,
 };
 
 impl<'a, F> Analytics<'a, F>
@@ -16,25 +15,22 @@ where
     F: Fn(PlayerId) -> bool,
 {
     #[must_use]
-    pub fn aggregated_identity_stats(&self) -> HashMap<ColorIdentity, AggregateStats> {
-        self.aggregated_player_stats()
-            .map(|(player, stats)| (player.info().color_identity(), stats))
-            .into_grouping_map()
-            .sum()
+    pub fn aggregated_identity_stats(&self) -> BTreeMap<ColorIdentity, AggregateStats> {
+        sum_into_btree(
+            self.aggregated_player_stats()
+                .map(|(player, stats)| (player.info().color_identity(), stats)),
+        )
     }
 
     #[must_use]
-    pub fn aggregated_color_stats(&self) -> HashMap<MtgColor, AggregateStats> {
-        self.aggregated_player_stats()
-            .flat_map(|(player, stats)| {
-                player
-                    .info()
-                    .color_identity()
-                    .colors()
-                    .map(move |color| (color, stats.clone()))
-            })
-            .into_grouping_map()
-            .sum()
+    pub fn aggregated_color_stats(&self) -> BTreeMap<MtgColor, AggregateStats> {
+        sum_into_btree(self.aggregated_player_stats().flat_map(|(player, stats)| {
+            player
+                .info()
+                .color_identity()
+                .colors()
+                .map(move |color| (color, stats.clone()))
+        }))
     }
 
     fn aggregated_player_stats(&self) -> impl Iterator<Item = (RegisteredPlayer<'a>, AggregateStats)> {
