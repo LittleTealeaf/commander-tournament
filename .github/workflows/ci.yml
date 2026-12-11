@@ -308,9 +308,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Measure Binary Size
-        uses: LittleTealeaf/github-actions/cargo-binary-size@81277645af650a7ec952e783d3067bde13fc20e4 # v1.2.2
+        uses: LittleTealeaf/github-actions/cargo-binary-size@d25e58947cd0af2cbca6b3ec9ee8f47e7a786e30 # v1.5.0
         with:
-          cargo-args: --release -p commander_tournament
+          cargo-args: |
+            --release -p commander_tournament
+            --release -p commander_tournament_core --examples
           target-label: linux-x86_64
 
   benchmarks:
