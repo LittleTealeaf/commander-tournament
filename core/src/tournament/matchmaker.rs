@@ -42,7 +42,7 @@ where
     {
         Matchmaker {
             tourn: self.tourn,
-            config: eelf.config,
+            config: self.config,
             player_filter: move |player| (self.player_filter)(player) && filter(player),
         }
     }
