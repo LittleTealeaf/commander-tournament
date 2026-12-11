@@ -121,7 +121,7 @@ where
         let valid_players = self
             .tourn
             .registered_players()
-            .filter(|&p| !p.info().is_archived() && (self.player_filter)(p) && p.id() != id);
+            .filter(|&p| (self.player_filter)(p) && !p.info().is_archived() && p.id() != id);
 
         let (pool, mut outliers): (Vec<_>, Vec<_>) =
             valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
