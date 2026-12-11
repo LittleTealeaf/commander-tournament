@@ -272,11 +272,8 @@ fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_
                 };
 
                 if best.as_ref().is_none_or(|current| {
-                    (
-                        candidate.count,
-                        Reverse(candidate.orig_idx),
-                        Reverse(candidate.seat),
-                    ) > (current.count, Reverse(current.orig_idx), Reverse(current.seat))
+                    (Reverse(candidate.count), candidate.orig_idx, candidate.seat)
+                        < (Reverse(current.count), current.orig_idx, current.seat)
                 }) {
                     best = Some(candidate);
                 }
