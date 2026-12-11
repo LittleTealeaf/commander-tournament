@@ -8,7 +8,7 @@ use crate::{
     config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, matchup::Matchup},
-    player::PlayerId,
+    player::{PlayerId, stats::PlayerStats},
     tournament::{Tournament, analytics::Analytics},
 };
 
@@ -70,7 +70,7 @@ where
 
         let mut elo_sum = stats.elo();
         let mut count = 1u32;
-        let mut game_players = [player; POD_SIZE];
+        let mut game_players = [(player, stats); POD_SIZE];
 
         let is_unranked = stats.games() < game_config.calibration_games;
         let mut count_unranked = usize::from(is_unranked);
@@ -88,21 +88,21 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = id;
+            *slot = (id, picked.entry.stats);
 
             if i + 1 < POD_SIZE {
                 record_picked_player(&analytics, &mut candidates, id);
-                elo_sum += picked.entry.elo;
+                elo_sum += picked.entry.stats.elo();
                 count += 1;
-                count_precon += usize::from(picked.entry.is_precon);
-                count_unranked += usize::from(!picked.entry.is_precon && picked.entry.is_unranked);
+                count_precon += usize::from(picked.entry.info.is_precon());
+                count_unranked += usize::from(!picked.entry.info.is_precon() && picked.entry.is_unranked);
             }
         }
 
         let game_players = if config.reorder_players {
-            self.reorder_players(game_players)
+            reorder_players(game_players)
         } else {
-            game_players
+            game_players.map(|(id, _)| id)
         };
 
         self.tourn.create_match(game_players)
@@ -119,7 +119,7 @@ where
         player: PlayerId,
         target_elo: f64,
         config: &MatchmakerConfig,
-    ) -> HashMap<PlayerId, PoolEntry> {
+    ) -> HashMap<PlayerId, PoolEntry<'_>> {
         let calibrate_games = self.tourn.game_config().calibration_games;
 
         let valid_players = self
@@ -133,21 +133,21 @@ where
             (
                 id,
                 PoolEntry {
-                    elo: stats.elo(),
                     is_unranked: stats.games() < calibrate_games,
-                    is_precon: info.is_precon(),
+                    stats,
+                    info,
                 },
             )
         });
 
-        let (pool, mut outliers): (Vec<_>, Vec<_>) =
-            pool_candidates.partition(|(_, entry)| (entry.elo - target_elo).abs() <= config.elo_range);
+        let (pool, mut outliers): (Vec<_>, Vec<_>) = pool_candidates
+            .partition(|(_, entry)| (entry.stats.elo() - target_elo).abs() <= config.elo_range);
 
         let needed = config.min_pool_size.saturating_sub(pool.len());
         if needed > 0 && !outliers.is_empty() {
             let nth = needed.min(outliers.len()).saturating_sub(1);
             outliers.select_nth_unstable_by_key(nth, |(_, entry)| {
-                NotNan::new((entry.elo - target_elo).abs()).ok()
+                NotNan::new((entry.stats.elo() - target_elo).abs()).ok()
             });
         }
 
@@ -155,107 +155,19 @@ where
             .chain(outliers.into_iter().take(needed))
             .collect()
     }
-
-    fn reorder_players(&self, players: [PlayerId; POD_SIZE]) -> [PlayerId; POD_SIZE] {
-        struct PlayerSeats {
-            id: PlayerId,
-            orig_idx: usize,
-            counts: [u32; POD_SIZE],
-        }
-
-        struct BestPick {
-            count: u32,
-            active_idx: usize,
-            orig_idx: usize,
-            seat: usize,
-        }
-
-        impl BestPick {
-            fn beats(&self, other: &Self) -> bool {
-                (self.count, Reverse(self.orig_idx), Reverse(self.seat))
-                    > (other.count, Reverse(other.orig_idx), Reverse(other.seat))
-            }
-        }
-
-        let mut orig_idx = 0usize;
-        let mut entries = players.map(|id| {
-            let entry = PlayerSeats {
-                id,
-                orig_idx,
-                counts: [0; POD_SIZE],
-            };
-            orig_idx += 1;
-            entry
-        });
-
-        for game in self.tourn.games() {
-            for (pos, id) in game.ids().into_iter().enumerate() {
-                if let Some(entry) = entries.iter_mut().find(|e| e.id == id)
-                    && let Some(cell) = entry.counts.get_mut(pos)
-                {
-                    *cell += 1;
-                }
-            }
-        }
-
-        let mut seats = players;
-        let mut claimed = [false; POD_SIZE];
-
-        for remaining in (1..=POD_SIZE).rev() {
-            let Some(active) = entries.get_mut(..remaining) else {
-                break;
-            };
-            let mut best: Option<BestPick> = None;
-
-            for (active_idx, entry) in active.iter().enumerate() {
-                for (seat, &count) in entry.counts.iter().enumerate() {
-                    if claimed.get(seat).copied().unwrap_or(true) {
-                        continue;
-                    }
-
-                    let candidate = BestPick {
-                        count,
-                        active_idx,
-                        orig_idx: entry.orig_idx,
-                        seat,
-                    };
-
-                    if best.as_ref().is_none_or(|current| candidate.beats(current)) {
-                        best = Some(candidate);
-                    }
-                }
-            }
-
-            let Some(winner) = best else {
-                break;
-            };
-            if let (Some(entry), Some(dest), Some(flag)) = (
-                active.get(winner.active_idx),
-                seats.get_mut(winner.seat),
-                claimed.get_mut(winner.seat),
-            ) {
-                *dest = entry.id;
-                *flag = true;
-            }
-
-            active.swap(winner.active_idx, remaining - 1);
-        }
-
-        seats
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
-struct PoolEntry {
-    elo: f64,
+struct PoolEntry<'a> {
+    stats: &'a PlayerStats,
+    info: &'a PlayerInfo,
     is_unranked: bool,
-    is_precon: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
     played: u32,
-    entry: &'a PoolEntry,
+    entry: &'a PoolEntry<'a>,
 }
 
 fn build_candidates<'a, F>(
@@ -295,13 +207,13 @@ fn next_player<'a>(
     candidates
         .iter()
         .filter_map(|(&id, &cand)| {
-            let elo_diff = (cand.entry.elo - avg_elo).abs();
+            let elo_diff = (cand.entry.stats.elo() - avg_elo).abs();
             let penalty = cand.played as f64 * repeat_penalty;
             let score = NotNan::new(elo_diff + penalty).ok()?;
 
             let key = (
                 deprioritize_unranked && cand.entry.is_unranked,
-                deprioritize_precon && cand.entry.is_precon,
+                deprioritize_precon && cand.entry.info.is_precon(),
                 score,
                 id,
             );
@@ -331,4 +243,77 @@ fn record_picked_player<F>(
             }
         }
     }
+}
+
+fn reorder_players(players: [(PlayerId, &PlayerStats); POD_SIZE]) -> [PlayerId; POD_SIZE] {
+    struct PlayerEntry<'a> {
+        id: PlayerId,
+        orig_idx: usize,
+        stats: &'a PlayerStats,
+    }
+
+    struct BestPick {
+        count: u32,
+        active_idx: usize,
+        orig_idx: usize,
+        seat: usize,
+    }
+
+    let mut orig_idx = 0usize;
+    let mut entries = players.map(|(id, stats)| {
+        let entry = PlayerEntry { id, orig_idx, stats };
+        orig_idx += 1;
+        entry
+    });
+
+    let mut seats = players.map(|(id, _)| id);
+    let mut claimed = [false; POD_SIZE];
+
+    for remaining in (1..=POD_SIZE).rev() {
+        let Some(active) = entries.get_mut(..remaining) else {
+            break;
+        };
+        let mut best: Option<BestPick> = None;
+
+        for (active_idx, entry) in active.iter().enumerate() {
+            for (seat, &count) in entry.stats.seats_played().iter().enumerate() {
+                if claimed.get(seat).copied().unwrap_or(true) {
+                    continue;
+                }
+
+                let candidate = BestPick {
+                    count,
+                    active_idx,
+                    orig_idx: entry.orig_idx,
+                    seat,
+                };
+
+                if best.as_ref().is_none_or(|current| {
+                    (
+                        candidate.count,
+                        Reverse(candidate.orig_idx),
+                        Reverse(candidate.seat),
+                    ) > (current.count, Reverse(current.orig_idx), Reverse(current.seat))
+                }) {
+                    best = Some(candidate);
+                }
+            }
+        }
+
+        let Some(winner) = best else {
+            break;
+        };
+        if let (Some(entry), Some(dest), Some(flag)) = (
+            active.get(winner.active_idx),
+            seats.get_mut(winner.seat),
+            claimed.get_mut(winner.seat),
+        ) {
+            *dest = entry.id;
+            *flag = true;
+        }
+
+        active.swap(winner.active_idx, remaining - 1);
+    }
+
+    seats
 }

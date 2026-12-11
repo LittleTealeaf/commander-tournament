@@ -108,7 +108,7 @@ impl Tournament {
         let mut winner_tracked = false;
         let mom_alpha = self.game_config().momentum_alpha;
 
-        for player in record.matchup().players() {
+        for (seat, player) in record.matchup().players().iter().enumerate() {
             let stats = self
                 .stats
                 .entry(player.id())
@@ -116,11 +116,11 @@ impl Tournament {
 
             if !winner_tracked && player.id() == record.winner() {
                 let momentum = mom_alpha * ((1.0 - player.expected()) - stats.momentum());
-                stats.add_win(*player.elo_win(), momentum);
+                stats.add_win(seat, *player.elo_win(), momentum);
                 winner_tracked = true;
             } else {
                 let momentum = mom_alpha * (-player.expected() - stats.momentum());
-                stats.add_loss(*player.elo_loss(), momentum);
+                stats.add_loss(seat, *player.elo_loss(), momentum);
             }
         }
 
