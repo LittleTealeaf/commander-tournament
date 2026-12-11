@@ -1,10 +1,45 @@
-use core::hash::{BuildHasher, Hash};
+use core::hash::BuildHasher;
 use core::num::ParseIntError;
-use core::ops::AddAssign;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use foldhash::fast::FixedState;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoFilter;
+
+pub trait Filter<T> {
+    fn matches(&self, item: T) -> bool;
+
+    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool>;
+}
+
+impl<T> Filter<T> for NoFilter {
+    #[inline]
+    fn matches(&self, _item: T) -> bool {
+        true
+    }
+
+    #[inline]
+    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool> {
+        None
+    }
+}
+
+impl<T, F> Filter<T> for F
+where
+    F: Fn(T) -> bool,
+{
+    #[inline]
+    fn matches(&self, item: T) -> bool {
+        self(item)
+    }
+
+    #[inline]
+    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool> {
+        Some(self)
+    }
+}
 
 const FIXED_HASH_SEED: u64 = 0x517c_c1b7_2722_0a95;
 
@@ -26,32 +61,6 @@ impl BuildHasher for DeterministicHasher {
 
 pub(crate) type FastMap<K, V> = HashMap<K, V, DeterministicHasher>;
 pub(crate) type FastSet<T> = HashSet<T, DeterministicHasher>;
-
-pub(crate) fn sum_into_btree<K, V, I>(iter: I) -> BTreeMap<K, V>
-where
-    K: Ord,
-    V: Default + AddAssign,
-    I: IntoIterator<Item = (K, V)>,
-{
-    let mut map = BTreeMap::new();
-    for (key, value) in iter {
-        *map.entry(key).or_default() += value;
-    }
-    map
-}
-
-pub(crate) fn sum_into_fast_map<K, V, I>(iter: I) -> FastMap<K, V>
-where
-    K: Eq + Hash,
-    V: Default + AddAssign,
-    I: IntoIterator<Item = (K, V)>,
-{
-    let mut map = FastMap::default();
-    for (key, value) in iter {
-        *map.entry(key).or_default() += value;
-    }
-    map
-}
 
 pub(crate) trait IntoCopiedIter<K, V>
 where

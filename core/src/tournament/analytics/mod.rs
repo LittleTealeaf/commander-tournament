@@ -8,51 +8,16 @@ use crate::{
         color::{ColorIdentity, MtgColor},
     },
     tournament::Tournament,
+    utils::{Filter, NoFilter},
 };
 
 mod aggregates;
 mod winloss;
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoFilter;
-
-pub trait PoolFilter {
-    fn matches(&self, id: PlayerId) -> bool;
-
-    fn as_dyn(&self) -> Option<&dyn Fn(PlayerId) -> bool>;
-}
-
-impl PoolFilter for NoFilter {
-    #[inline]
-    fn matches(&self, _id: PlayerId) -> bool {
-        true
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(PlayerId) -> bool> {
-        None
-    }
-}
-
-impl<F> PoolFilter for F
-where
-    F: Fn(PlayerId) -> bool,
-{
-    #[inline]
-    fn matches(&self, id: PlayerId) -> bool {
-        self(id)
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(PlayerId) -> bool> {
-        Some(self)
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Analytics<'a, F = NoFilter>
 where
-    F: PoolFilter,
+    F: Filter<PlayerId>,
 {
     tourn: &'a Tournament,
     pool: F,
@@ -70,7 +35,7 @@ impl Tournament {
 
 impl<'a, F> Analytics<'a, F>
 where
-    F: PoolFilter,
+    F: Filter<PlayerId>,
 {
     pub fn with_pool<F2>(self, pool: F2) -> Analytics<'a, F2>
     where
