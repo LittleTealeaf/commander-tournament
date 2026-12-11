@@ -10,140 +10,131 @@ use crate::{
         PlayerId, RegisteredPlayer,
         color::{ColorIdentity, MtgColor},
     },
-    tournament::analytics::Analytics,
+    tournament::Tournament,
     utils::{FastMap, FastSet, sum_into_btree, sum_into_fast_map},
 };
 
-impl<'a, F> Analytics<'a, F>
-where
-    F: Fn(PlayerId) -> bool,
-{
-    pub(crate) fn player_performance(
-        &self,
-        id: PlayerId,
-    ) -> Result<FastMap<PlayerId, MatchPerformance>, TournamentError> {
-        self.tourn.require_id_registered(id)?;
+fn player_performance(
+    tourn: &Tournament,
+    id: PlayerId,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> Result<FastMap<PlayerId, MatchPerformance>, TournamentError> {
+    tourn.require_id_registered(id)?;
 
-        let games = self.tourn.get_player_games(id)?;
-        let performances = games.flat_map(|game| match_performances(game, |i| i == id));
-        let filtered_performances = performances.filter(|(id, _)| (self.pool)(*id));
-        Ok(sum_into_fast_map(filtered_performances))
-    }
+    let games = tourn.get_player_games(id)?;
+    let performances = games.flat_map(|game| match_performances(game, |i| i == id));
+    let filtered_performances = performances.filter(|(id, _)| pool.is_none_or(|f| f(*id)));
+    Ok(sum_into_fast_map(filtered_performances))
+}
 
-    pub(crate) fn player_vs_player_all_performances(
-        &self,
-        id: PlayerId,
-    ) -> Result<impl Iterator<Item = (RegisteredPlayer<'a>, MatchPerformance)> + 'a, TournamentError> {
-        Ok(self
-            .player_performance(id)?
+fn player_vs_player_all_performances<'a>(
+    tourn: &'a Tournament,
+    id: PlayerId,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> Result<impl Iterator<Item = (RegisteredPlayer<'a>, MatchPerformance)> + use<'a>, TournamentError> {
+    Ok(player_performance(tourn, id, pool)?
+        .into_iter()
+        .filter_map(|(id, perf)| Some((tourn.get_registered_player(id)?, perf))))
+}
+
+pub(super) fn player_vs_player_performance<'a>(
+    tourn: &'a Tournament,
+    id: PlayerId,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> Result<impl Iterator<Item = (RegisteredPlayer<'a>, MatchPerformance)> + use<'a>, TournamentError> {
+    let players = player_vs_player_all_performances(tourn, id, pool)?;
+    let filtered = players.filter(move |(player, _)| player.id() != id);
+    Ok(filtered)
+}
+
+pub(super) fn player_vs_identity_performance(
+    tourn: &Tournament,
+    id: PlayerId,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> Result<BTreeMap<ColorIdentity, MatchPerformance>, TournamentError> {
+    Ok(sum_into_btree(
+        player_vs_player_all_performances(tourn, id, pool)?
+            .map(|(player, perf)| (player.info().color_identity(), perf)),
+    ))
+}
+
+pub(super) fn player_vs_color_performance(
+    tourn: &Tournament,
+    id: PlayerId,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> Result<BTreeMap<MtgColor, MatchPerformance>, TournamentError> {
+    Ok(sum_into_btree(
+        player_vs_player_all_performances(tourn, id, pool)?.flat_map(|(player, perf)| {
+            player
+                .info()
+                .color_identity()
+                .colors()
+                .map(move |color| (color, perf))
+        }),
+    ))
+}
+
+pub(super) fn identity_vs_identity_performance(
+    tourn: &Tournament,
+    identity: ColorIdentity,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> BTreeMap<ColorIdentity, MatchPerformance> {
+    let players = tourn
+        .players()
+        .iter()
+        .filter(|(id, info)| info.color_identity() == identity && pool.is_none_or(|f| f(**id)))
+        .map(|(id, _)| *id)
+        .collect::<FastSet<PlayerId>>();
+
+    sum_into_btree(
+        tourn
+            .games()
+            .iter()
+            .flat_map(|game| match_performances(game, |id| players.contains(&id)))
+            .filter_map(|(id, perf)| {
+                let info = tourn.get_player_info(&id)?;
+                pool.is_none_or(|f| f(id))
+                    .then_some((info.color_identity(), perf))
+            }),
+    )
+}
+
+pub(super) fn identity_vs_color_performance(
+    tourn: &Tournament,
+    identity: ColorIdentity,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> BTreeMap<MtgColor, MatchPerformance> {
+    sum_into_btree(
+        identity_vs_identity_performance(tourn, identity, pool)
             .into_iter()
-            .filter_map(|(id, perf)| Some((self.tourn.get_registered_player(id)?, perf))))
-    }
-
-    pub fn player_vs_player_performance(
-        &self,
-        id: PlayerId,
-    ) -> Result<impl Iterator<Item = (RegisteredPlayer<'a>, MatchPerformance)> + 'a, TournamentError> {
-        let players = self.player_vs_player_all_performances(id)?;
-        let filtered = players.filter(move |(player, _)| player.id() != id);
-        Ok(filtered)
-    }
-
-    pub fn player_vs_identity_performance(
-        &self,
-        id: PlayerId,
-    ) -> Result<BTreeMap<ColorIdentity, MatchPerformance>, TournamentError> {
-        Ok(sum_into_btree(
-            self.player_vs_player_all_performances(id)?
-                .map(|(player, perf)| (player.info().color_identity(), perf)),
-        ))
-    }
-
-    pub fn player_vs_color_performance(
-        &self,
-        id: PlayerId,
-    ) -> Result<BTreeMap<MtgColor, MatchPerformance>, TournamentError> {
-        Ok(sum_into_btree(
-            self.player_vs_player_all_performances(id)?
-                .flat_map(|(player, perf)| {
-                    player
-                        .info()
-                        .color_identity()
-                        .colors()
-                        .map(move |color| (color, perf))
-                }),
-        ))
-    }
+            .flat_map(|(identity, perf)| identity.colors().map(move |color| (color, perf))),
+    )
 }
 
-impl<F> Analytics<'_, F>
-where
-    F: Fn(PlayerId) -> bool,
-{
-    #[must_use]
-    pub fn identity_vs_identity_performance(
-        &self,
-        identity: ColorIdentity,
-    ) -> BTreeMap<ColorIdentity, MatchPerformance> {
-        let players = self
-            .tourn
-            .players()
+pub(super) fn color_vs_color_performance(
+    tourn: &Tournament,
+    color: MtgColor,
+    pool: Option<&dyn Fn(PlayerId) -> bool>,
+) -> BTreeMap<MtgColor, MatchPerformance> {
+    let players = tourn
+        .players()
+        .iter()
+        .filter(|(id, info)| pool.is_none_or(|f| f(**id)) && info.color_identity().has_color(color))
+        .map(|(id, _)| *id)
+        .collect::<FastSet<PlayerId>>();
+
+    sum_into_btree(
+        tourn
+            .games()
             .iter()
-            .filter(|(id, info)| info.color_identity() == identity && (self.pool)(**id))
-            .map(|(id, _)| *id)
-            .collect::<FastSet<PlayerId>>();
-
-        sum_into_btree(
-            self.tourn
-                .games()
-                .iter()
-                .flat_map(|game| match_performances(game, |id| players.contains(&id)))
-                .filter_map(|(id, perf)| {
-                    let info = self.tourn.get_player_info(&id)?;
-                    (self.pool)(id).then_some((info.color_identity(), perf))
-                }),
-        )
-    }
-
-    #[must_use]
-    pub fn identity_vs_color_performance(
-        &self,
-        identity: ColorIdentity,
-    ) -> BTreeMap<MtgColor, MatchPerformance> {
-        sum_into_btree(
-            self.identity_vs_identity_performance(identity)
-                .into_iter()
-                .flat_map(|(identity, perf)| identity.colors().map(move |color| (color, perf))),
-        )
-    }
-}
-
-impl<F> Analytics<'_, F>
-where
-    F: Fn(PlayerId) -> bool,
-{
-    #[must_use]
-    pub fn color_vs_color_performance(&self, color: MtgColor) -> BTreeMap<MtgColor, MatchPerformance> {
-        let players = self
-            .tourn
-            .players()
-            .iter()
-            .filter(|(id, info)| (self.pool)(**id) && info.color_identity().has_color(color))
-            .map(|(id, _)| *id)
-            .collect::<FastSet<PlayerId>>();
-
-        sum_into_btree(
-            self.tourn
-                .games()
-                .iter()
-                .flat_map(|game| match_performances(game, |id| players.contains(&id)))
-                .filter_map(|(id, perf)| {
-                    let info = self.tourn.get_player_info(&id)?;
-                    (self.pool)(id).then_some((info.color_identity(), perf))
-                })
-                .flat_map(|(identity, perf)| identity.colors().map(move |color| (color, perf))),
-        )
-    }
+            .flat_map(|game| match_performances(game, |id| players.contains(&id)))
+            .filter_map(|(id, perf)| {
+                let info = tourn.get_player_info(&id)?;
+                pool.is_none_or(|f| f(id))
+                    .then_some((info.color_identity(), perf))
+            })
+            .flat_map(|(identity, perf)| identity.colors().map(move |color| (color, perf))),
+    )
 }
 
 fn match_performances<F>(
