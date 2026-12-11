@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.7.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.6.0...commander_tournament_core-v2.7.0) (2026-12-11)
+
+
+### Features
+
+* Reorder seats based on least played ([#268](https://github.com/LittleTealeaf/commander-tournament/issues/268)) ([5e5d461](https://github.com/LittleTealeaf/commander-tournament/commit/5e5d461887f9482d705830e11272624a5c336c9a))
+
+
+### Performance Improvements
+
+* use deterministic BTreeMap and foldhash collections ([#269](https://github.com/LittleTealeaf/commander-tournament/issues/269)) ([ce81951](https://github.com/LittleTealeaf/commander-tournament/commit/ce81951490c314d333c40266a258f68ea0648eda))
+* Use RegisteredPlayers instead ([#271](https://github.com/LittleTealeaf/commander-tournament/issues/271)) ([e1f785a](https://github.com/LittleTealeaf/commander-tournament/commit/e1f785a15d7d03f9c32f6ba213e047d9c91eff73))
+
 ## [2.6.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.5.0...commander_tournament_core-v2.6.0) (2026-12-08)
 
 

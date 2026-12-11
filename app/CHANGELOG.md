@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.7.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.6.1...commander_tournament-v3.7.0) (2026-12-11)
+
+
+### Features
+
+* add multi-field sorting to deck pool picker in play UI ([#266](https://github.com/LittleTealeaf/commander-tournament/issues/266)) ([e7a90f3](https://github.com/LittleTealeaf/commander-tournament/commit/e7a90f350b93ad374e56859c44f2c247da67fbd0))
+* Reorder seats based on least played ([#268](https://github.com/LittleTealeaf/commander-tournament/issues/268)) ([5e5d461](https://github.com/LittleTealeaf/commander-tournament/commit/5e5d461887f9482d705830e11272624a5c336c9a))
+
+
+### Performance Improvements
+
+* use deterministic BTreeMap and foldhash collections ([#269](https://github.com/LittleTealeaf/commander-tournament/issues/269)) ([ce81951](https://github.com/LittleTealeaf/commander-tournament/commit/ce81951490c314d333c40266a258f68ea0648eda))
+
 ## [3.6.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.6.0...commander_tournament-v3.6.1) (2026-12-11)
 
 
