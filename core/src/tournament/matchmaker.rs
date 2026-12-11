@@ -3,7 +3,6 @@ use core::cmp::Reverse;
 use ordered_float::NotNan;
 
 use crate::{
-    analytics::winloss::MatchPerformance,
     config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, matchup::Matchup},
