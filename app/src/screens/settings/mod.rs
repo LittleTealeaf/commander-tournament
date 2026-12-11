@@ -44,6 +44,7 @@ pub enum SettingsMsg {
     RepeatPenaltyChanged(String),
     StrictCalibrateToggled(bool),
     ReorderPlayersToggled(bool),
+    PrioritizeSeatImbalanceToggled(bool),
     MaxPreconChanged(String),
     MaxUnrankedChanged(String),
     ResetMatchmakerDefaults,
@@ -196,6 +197,11 @@ impl Model for SettingsState {
             }
             SettingsMsg::ReorderPlayersToggled(v) => {
                 self.ensure_mm_draft(context).reorder_players = v;
+                self.status_message = None;
+                Signal::done()
+            }
+            SettingsMsg::PrioritizeSeatImbalanceToggled(v) => {
+                self.ensure_mm_draft(context).prioritize_seat_imbalance = v;
                 self.status_message = None;
                 Signal::done()
             }
@@ -405,10 +411,25 @@ fn render_matchmaker_config_card<'a>(draft: &MatchmakerConfigDraft) -> Element<'
                 .label("Strict calibration (pair unranked decks strictly with nearest Elo neighbors)")
                 .text_size(13)
                 .on_toggle(SettingsMsg::StrictCalibrateToggled),
-            checkbox(draft.reorder_players)
-                .label("Reorder Players to their least played seats")
-                .text_size(13)
-                .on_toggle(SettingsMsg::ReorderPlayersToggled),
+            column![
+                checkbox(draft.reorder_players)
+                    .label("Reorder Players to their least played seats")
+                    .text_size(13)
+                    .on_toggle(SettingsMsg::ReorderPlayersToggled),
+                container(
+                    checkbox(draft.prioritize_seat_imbalance)
+                        .label("Prioritize seat imbalance (most uneven seat history picks first)")
+                        .text_size(13)
+                        .style(sub_option_checkbox_style(draft.reorder_players))
+                        .on_toggle_maybe(
+                            draft
+                                .reorder_players
+                                .then_some(SettingsMsg::PrioritizeSeatImbalanceToggled),
+                        ),
+                )
+                .padding(iced::padding::left(24)),
+            ]
+            .spacing(8),
             row![
                 space::horizontal(),
                 button(text("Reset Defaults").size(13))
@@ -480,4 +501,14 @@ where
     .spacing(4)
     .width(Length::FillPortion(1))
     .into()
+}
+
+fn sub_option_checkbox_style(enabled: bool) -> impl Fn(&iced::Theme, checkbox::Status) -> checkbox::Style {
+    move |theme, status| {
+        let mut checkbox_style = checkbox::primary(theme, status);
+        if !enabled {
+            checkbox_style.text_color = Some(COLORS.overlay0.into());
+        }
+        checkbox_style
+    }
 }

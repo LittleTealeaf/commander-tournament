@@ -113,6 +113,7 @@ pub(super) struct MatchmakerConfigDraft {
     pub(super) max_precon: String,
     pub(super) max_unranked: String,
     pub(super) reorder_players: bool,
+    pub(super) prioritize_seat_imbalance: bool,
 }
 
 impl From<&MatchmakerConfig> for MatchmakerConfigDraft {
@@ -125,6 +126,7 @@ impl From<&MatchmakerConfig> for MatchmakerConfigDraft {
             max_precon: cfg.max_precon.to_string(),
             max_unranked: cfg.max_unranked.to_string(),
             reorder_players: cfg.reorder_players,
+            prioritize_seat_imbalance: cfg.prioritize_seat_imbalance,
         }
     }
 }
@@ -163,6 +165,7 @@ impl MatchmakerConfigDraft {
             repeat_penalty,
             strict_calibrate: self.strict_calibrate,
             reorder_players: self.reorder_players,
+            prioritize_seat_imbalance: self.prioritize_seat_imbalance,
             max_precon,
             max_unranked,
         })

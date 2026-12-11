@@ -99,7 +99,7 @@ where
         }
 
         let game_players = if config.reorder_players {
-            self.reorder_players(game_players)
+            self.reorder_players(game_players, config.prioritize_seat_imbalance)
         } else {
             game_players
         };
@@ -155,14 +155,16 @@ where
             .collect()
     }
 
-    fn reorder_players(&self, players: [PlayerId; POD_SIZE]) -> [PlayerId; POD_SIZE] {
-        let mut counts = [[0usize; POD_SIZE]; POD_SIZE];
+    fn reorder_players(
+        &self,
+        players: [PlayerId; POD_SIZE],
+        prioritize_seat_imbalance: bool,
+    ) -> [PlayerId; POD_SIZE] {
+        let mut player_seats = players.map(|player| (player, [0usize; POD_SIZE]));
 
         for game in self.tourn.games() {
             for (pos, id) in game.ids().into_iter().enumerate() {
-                let matching_row = players.iter().zip(&mut counts).find(|&(&p, _)| p == id);
-
-                if let Some((_, player_counts)) = matching_row
+                if let Some((_, player_counts)) = player_seats.iter_mut().find(|(p, _)| *p == id)
                     && let Some(cell) = player_counts.get_mut(pos)
                 {
                     *cell += 1;
@@ -170,10 +172,14 @@ where
             }
         }
 
+        if prioritize_seat_imbalance {
+            player_seats.sort_by_key(|&(_, player_counts)| core::cmp::Reverse(seat_imbalance(player_counts)));
+        }
+
         let mut order = players;
         let mut occupied = [false; POD_SIZE];
 
-        for (player, player_counts) in players.into_iter().zip(counts) {
+        for (player, player_counts) in player_seats {
             let best_slot = order
                 .iter_mut()
                 .zip(&mut occupied)
@@ -259,6 +265,13 @@ fn next_player<'a>(
         .ok_or(TournamentError::NotEnoughPlayers)
 }
 
+fn seat_imbalance(counts: [usize; POD_SIZE]) -> usize {
+    let (min, max) = counts.into_iter().fold((usize::MAX, 0), |(min, max), count| {
+        (min.min(count), max.max(count))
+    });
+    max.saturating_sub(min)
+}
+
 fn record_picked_player<F>(
     analytics: &Analytics<F>,
     candidates: &mut HashMap<PlayerId, Candidate<'_>>,
@@ -276,5 +289,198 @@ fn record_picked_player<F>(
                 cand.played += games;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::entry::GameEntry;
+
+    fn setup_imbalance_tournament() -> Result<(Tournament, [PlayerId; POD_SIZE]), TournamentError> {
+        let mut tourn = Tournament::new();
+        let p0 = tourn.register_player(PlayerInfo::new("Player 0".to_owned()))?;
+        let p1 = tourn.register_player(PlayerInfo::new("Player 1".to_owned()))?;
+        let p2 = tourn.register_player(PlayerInfo::new("Player 2".to_owned()))?;
+        let p3 = tourn.register_player(PlayerInfo::new("Player 3".to_owned()))?;
+
+        let f0 = tourn.register_player(PlayerInfo::new("Filler 0".to_owned()).with_is_archived(true))?;
+        let f1 = tourn.register_player(PlayerInfo::new("Filler 1".to_owned()).with_is_archived(true))?;
+        let f2 = tourn.register_player(PlayerInfo::new("Filler 2".to_owned()).with_is_archived(true))?;
+        let fillers = [f0, f1, f2];
+
+        // p0: [1, 1, 1, 1] -> imbalance 0, least played seat 0
+        record_seat_counts(&mut tourn, fillers, p0, [1, 1, 1, 1])?;
+        // p1: [0, 3, 3, 3] -> imbalance 3, least played seat 0
+        record_seat_counts(&mut tourn, fillers, p1, [0, 3, 3, 3])?;
+        // p2: [2, 0, 2, 2] -> imbalance 2, least played seat 1
+        record_seat_counts(&mut tourn, fillers, p2, [2, 0, 2, 2])?;
+        // p3: [4, 4, 0, 4] -> imbalance 4, least played seat 2
+        record_seat_counts(&mut tourn, fillers, p3, [4, 4, 0, 4])?;
+
+        Ok((tourn, [p0, p1, p2, p3]))
+    }
+
+    fn record_seat_counts(
+        tourn: &mut Tournament,
+        fillers: [PlayerId; 3],
+        player: PlayerId,
+        counts: [usize; POD_SIZE],
+    ) -> Result<(), TournamentError> {
+        let [f0, f1, f2] = fillers;
+        for (seat, count) in counts.into_iter().enumerate() {
+            for _ in 0..count {
+                let seats = match seat {
+                    0 => [player, f0, f1, f2],
+                    1 => [f0, player, f1, f2],
+                    2 => [f0, f1, player, f2],
+                    3 => [f0, f1, f2, player],
+                    _ => unreachable!("seat index within POD_SIZE"),
+                };
+                tourn.record_entry(GameEntry::new(seats, player)?)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn seat_imbalance_computes_max_minus_min() {
+        assert_eq!(
+            seat_imbalance([0, 0, 0, 0]),
+            0,
+            "all-zero seat counts should have 0 imbalance"
+        );
+        assert_eq!(
+            seat_imbalance([3, 3, 3, 3]),
+            0,
+            "uniform seat counts should have 0 imbalance"
+        );
+        assert_eq!(
+            seat_imbalance([4, 1, 2, 1]),
+            3,
+            "imbalance should equal max minus min across seats"
+        );
+        assert_eq!(
+            seat_imbalance([0, 5, 0, 0]),
+            5,
+            "single-seat skew should yield imbalance equal to max count"
+        );
+        assert_eq!(
+            seat_imbalance([1, 0, 2, 0]),
+            2,
+            "imbalance should reflect max 2 minus min 0"
+        );
+    }
+
+    #[test]
+    fn reorder_players_prioritizes_larger_imbalance() -> Result<(), TournamentError> {
+        let (tourn, players) = setup_imbalance_tournament()?;
+        let [p0, p1, p2, p3] = players;
+        let matchmaker = tourn.matchmaker();
+
+        assert_eq!(
+            matchmaker.reorder_players(players, false),
+            [p0, p1, p2, p3],
+            "without prioritize_seat_imbalance, players should pick seats in original order"
+        );
+        assert_eq!(
+            matchmaker.reorder_players(players, true),
+            [p1, p2, p3, p0],
+            "with prioritize_seat_imbalance, selection order p3 -> p1 -> p2 -> p0 should assign [p1, p2, p3, p0]"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn reorder_players_preserves_original_order_on_imbalance_ties() -> Result<(), TournamentError> {
+        let mut tourn = Tournament::new();
+        let p0 = tourn.register_player(PlayerInfo::new("Player 0".to_owned()))?;
+        let p1 = tourn.register_player(PlayerInfo::new("Player 1".to_owned()))?;
+        let p2 = tourn.register_player(PlayerInfo::new("Player 2".to_owned()))?;
+        let p3 = tourn.register_player(PlayerInfo::new("Player 3".to_owned()))?;
+
+        let f0 = tourn.register_player(PlayerInfo::new("Filler 0".to_owned()).with_is_archived(true))?;
+        let f1 = tourn.register_player(PlayerInfo::new("Filler 1".to_owned()).with_is_archived(true))?;
+        let f2 = tourn.register_player(PlayerInfo::new("Filler 2".to_owned()).with_is_archived(true))?;
+        let fillers = [f0, f1, f2];
+
+        // p0 and p1 tie at imbalance 2 (both want seat 0); p2 and p3 tie at imbalance 0.
+        record_seat_counts(&mut tourn, fillers, p0, [0, 2, 2, 2])?;
+        record_seat_counts(&mut tourn, fillers, p1, [0, 2, 2, 2])?;
+        record_seat_counts(&mut tourn, fillers, p2, [1, 1, 1, 1])?;
+        record_seat_counts(&mut tourn, fillers, p3, [1, 1, 1, 1])?;
+
+        let players = [p0, p1, p2, p3];
+        assert_eq!(
+            tourn.matchmaker().reorder_players(players, true),
+            [p0, p1, p2, p3],
+            "tied imbalances should preserve original player order when selecting seats"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn create_match_respects_reorder_and_imbalance_config() -> Result<(), TournamentError> {
+        let (tourn, [p0, p1, p2, p3]) = setup_imbalance_tournament()?;
+
+        let no_reorder_with_imbalance = tourn
+            .matchmaker()
+            .with_config(MatchmakerConfig {
+                reorder_players: false,
+                prioritize_seat_imbalance: true,
+                ..Default::default()
+            })
+            .create_match(p0)?;
+        let no_reorder_no_imbalance = tourn
+            .matchmaker()
+            .with_config(MatchmakerConfig {
+                reorder_players: false,
+                prioritize_seat_imbalance: false,
+                ..Default::default()
+            })
+            .create_match(p0)?;
+
+        assert_eq!(
+            no_reorder_with_imbalance.ids().first().copied(),
+            Some(p0),
+            "prioritize_seat_imbalance must not reorder seats when reorder_players is false"
+        );
+        assert_eq!(
+            no_reorder_with_imbalance.ids(),
+            no_reorder_no_imbalance.ids(),
+            "prioritize_seat_imbalance must have no effect when reorder_players is false"
+        );
+
+        let reorder_no_imbalance = tourn
+            .matchmaker()
+            .with_config(MatchmakerConfig {
+                reorder_players: true,
+                prioritize_seat_imbalance: false,
+                ..Default::default()
+            })
+            .create_match(p0)?;
+        assert_eq!(
+            reorder_no_imbalance.ids().first().copied(),
+            Some(p0),
+            "with reorder_players=true and prioritize_seat_imbalance=false, target player picks first and gets seat 0"
+        );
+
+        let reorder_with_imbalance = tourn
+            .matchmaker()
+            .with_config(MatchmakerConfig {
+                reorder_players: true,
+                prioritize_seat_imbalance: true,
+                ..Default::default()
+            })
+            .create_match(p0)?;
+        assert_eq!(
+            reorder_with_imbalance.ids(),
+            [p1, p2, p3, p0],
+            "with reorder_players=true and prioritize_seat_imbalance=true, seats should reflect imbalance-prioritized order"
+        );
+
+        Ok(())
     }
 }

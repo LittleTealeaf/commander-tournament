@@ -19,6 +19,9 @@ pub struct MatchmakerConfig {
     pub max_unranked: usize,
     /// Re-Orders players to the spot that they've played the least
     pub reorder_players: bool,
+    /// Only effective when `reorder_players` is true.
+    /// Players with a larger difference between their most and least played seats select first.
+    pub prioritize_seat_imbalance: bool,
 }
 
 impl Default for MatchmakerConfig {
@@ -31,6 +34,7 @@ impl Default for MatchmakerConfig {
             max_precon: 2,
             max_unranked: 1,
             reorder_players: true,
+            prioritize_seat_imbalance: true,
         }
     }
 }
