@@ -116,20 +116,22 @@ where
         player: &RegisteredPlayer<'_>,
         config: &MatchmakerConfig,
     ) -> FastMap<PlayerId, RegisteredPlayer<'_>> {
+        let id = player.id();
+        let elo = player.stats().elo();
         let valid_players = self
             .tourn
             .registered_players()
-            .filter(|p| p.id() != player.id() && (self.player_filter)(p))
+            .filter(|p| p.id() != id && (self.player_filter)(p))
             .map(|player| (player.id(), player));
 
-        let (pool, mut outliers): (Vec<_>, Vec<_>) = valid_players
-            .partition(|(_, entry)| (entry.stats().elo() - player.stats().elo()).abs() <= config.elo_range);
+        let (pool, mut outliers): (Vec<_>, Vec<_>) =
+            valid_players.partition(|(_, entry)| (entry.stats().elo() - elo).abs() <= config.elo_range);
 
         let needed = config.min_pool_size.saturating_sub(pool.len());
         if needed > 0 && !outliers.is_empty() {
             let nth = needed.min(outliers.len()).saturating_sub(1);
             outliers.select_nth_unstable_by_key(nth, |(_, entry)| {
-                NotNan::new((entry.stats().elo() - player.stats().elo()).abs()).ok()
+                NotNan::new((entry.stats().elo() - elo).abs()).ok()
             });
         }
 
