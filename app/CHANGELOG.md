@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.6.0...commander_tournament-v3.6.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* track target deck across seat reordering and preview next auto-next target ([#263](https://github.com/LittleTealeaf/commander-tournament/issues/263)) ([6db4517](https://github.com/LittleTealeaf/commander-tournament/commit/6db45178ac454cd3ba9fab5b45572de41f3478fe))
+
 ## [3.6.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.5.0...commander_tournament-v3.6.0) (2026-12-08)
 
 
