@@ -30,26 +30,6 @@ where
         Ok(sum_into_fast_map(filtered_performances))
     }
 
-    pub(crate) fn player_performance_all(
-        &self,
-        id: PlayerId,
-    ) -> Result<FastMap<PlayerId, MatchPerformance>, TournamentError> {
-        let mut map = self.player_performance(id)?;
-        for id in self.validated_pool() {
-            map.entry(id).or_default();
-        }
-        Ok(map)
-    }
-
-    pub(crate) fn player_performance_all_others(
-        &self,
-        id: PlayerId,
-    ) -> Result<FastMap<PlayerId, MatchPerformance>, TournamentError> {
-        let mut map = self.player_performance_all(id)?;
-        map.remove(&id);
-        Ok(map)
-    }
-
     pub(crate) fn player_vs_player_all_performances(
         &self,
         id: PlayerId,

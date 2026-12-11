@@ -112,25 +112,41 @@ fn create_match_filtered((tourn, target): (Tournament, PlayerId)) {
 #[library_benchmark]
 #[bench::default(args = [(40, 200)], setup = setup_tournament)]
 fn next_player_default(tourn: Tournament) {
-    let _ = black_box(NextPlayerMode::Default.next_player(black_box(&tourn)));
+    let _ = black_box(
+        black_box(&tourn)
+            .matchmaker()
+            .next_player(NextPlayerMode::Default),
+    );
 }
 
 #[library_benchmark]
 #[bench::least_games(args = [(40, 200)], setup = setup_tournament)]
 fn next_player_least_games(tourn: Tournament) {
-    let _ = black_box(NextPlayerMode::LeastGames.next_player(black_box(&tourn)));
+    let _ = black_box(
+        black_box(&tourn)
+            .matchmaker()
+            .next_player(NextPlayerMode::LeastGames),
+    );
 }
 
 #[library_benchmark]
 #[bench::longest_break(args = [(40, 200)], setup = setup_tournament)]
 fn next_player_longest_break(tourn: Tournament) {
-    let _ = black_box(NextPlayerMode::LongestBreak.next_player(black_box(&tourn)));
+    let _ = black_box(
+        black_box(&tourn)
+            .matchmaker()
+            .next_player(NextPlayerMode::LongestBreak),
+    );
 }
 
 #[library_benchmark]
 #[bench::custom_pool(args = [(40, 200)], setup = setup_pool)]
 fn next_from_pool((tourn, pool): (Tournament, Vec<PlayerId>)) {
-    let _ = black_box(NextPlayerMode::Default.next_from_pool(black_box(&tourn), black_box(&pool)));
+    let _ = black_box(
+        black_box(&tourn)
+            .matchmaker()
+            .next_from_pool(NextPlayerMode::Default, black_box(&pool)),
+    );
 }
 
 #[library_benchmark]
