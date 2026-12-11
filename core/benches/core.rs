@@ -16,21 +16,18 @@ use commander_tournament_core::{
 };
 use gungraun::prelude::*;
 
-fn sorted_active_non_precon_ids(tourn: &Tournament) -> Vec<PlayerId> {
-    let mut ids: Vec<PlayerId> = tourn
+fn active_non_precon_ids(tourn: &Tournament) -> Vec<PlayerId> {
+    tourn
         .registered_players()
         .filter(|player| !player.info().is_archived() && !player.info().is_precon())
         .map(|player| player.id())
-        .collect();
-    ids.sort_unstable();
-    ids
+        .collect()
 }
 
 fn setup_tournament(params: (usize, usize)) -> Tournament {
     let mut tourn = Tournament::generate_tournament(params.0, params.1).expect("generate tournament");
 
-    let mut ids: Vec<PlayerId> = tourn.players().keys().copied().collect();
-    ids.sort_unstable();
+    let ids: Vec<PlayerId> = tourn.players().keys().copied().collect();
 
     for (idx, (id, identity)) in ids
         .into_iter()
@@ -50,7 +47,7 @@ fn setup_tournament(params: (usize, usize)) -> Tournament {
 
 fn setup_matchmaker(params: (usize, usize)) -> (Tournament, PlayerId) {
     let tourn = setup_tournament(params);
-    let target = sorted_active_non_precon_ids(&tourn)
+    let target = active_non_precon_ids(&tourn)
         .into_iter()
         .next()
         .expect("at least one active non-precon player");
@@ -59,7 +56,7 @@ fn setup_matchmaker(params: (usize, usize)) -> (Tournament, PlayerId) {
 
 fn setup_pool(params: (usize, usize)) -> (Tournament, Vec<PlayerId>) {
     let tourn = setup_tournament(params);
-    let mut ids = sorted_active_non_precon_ids(&tourn);
+    let mut ids = active_non_precon_ids(&tourn);
     let half = (ids.len() / 2).max(1);
     ids.truncate(half);
     (tourn, ids)
@@ -67,9 +64,7 @@ fn setup_pool(params: (usize, usize)) -> (Tournament, Vec<PlayerId>) {
 
 fn setup_four_players(params: (usize, usize)) -> (Tournament, [PlayerId; 4]) {
     let tourn = setup_tournament(params);
-    let mut ids: Vec<PlayerId> = tourn.players().keys().copied().collect();
-    ids.sort_unstable();
-    let mut iter = ids.into_iter();
+    let mut iter = tourn.players().keys().copied();
     let pod = [
         iter.next().expect("seat 1"),
         iter.next().expect("seat 2"),

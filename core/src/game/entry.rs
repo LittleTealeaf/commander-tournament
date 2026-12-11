@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::{
     error::TournamentError,
@@ -44,7 +44,7 @@ impl GameEntry {
         Self { players, winner }
     }
 
-    pub fn map_ids(&self, ids: &HashMap<PlayerId, PlayerId>) -> Result<Self, TournamentError> {
+    pub fn map_ids(&self, ids: &BTreeMap<PlayerId, PlayerId>) -> Result<Self, TournamentError> {
         let [a, b, c, d] = self.players;
         let a = ids.get(&a).ok_or(TournamentError::InvalidPlayerId(a))?;
         let b = ids.get(&b).ok_or(TournamentError::InvalidPlayerId(b))?;
@@ -94,7 +94,7 @@ mod test {
         let map = [(1, 5), (2, 6), (3, 7), (4, 8)]
             .into_iter()
             .map(|(a, b)| (PlayerId(a), PlayerId(b)))
-            .collect::<HashMap<_, _>>();
+            .collect::<BTreeMap<_, _>>();
 
         let entry = GameEntry::new(starting, PlayerId(1)).unwrap();
         let mapped_entry = entry.map_ids(&map).unwrap();
@@ -105,7 +105,7 @@ mod test {
     #[test]
     fn map_fails_invalid_id() {
         let entry = GameEntry::new([1, 2, 3, 4].map(PlayerId), PlayerId(1)).unwrap();
-        entry.map_ids(&HashMap::new()).unwrap_err();
+        entry.map_ids(&BTreeMap::new()).unwrap_err();
     }
 
     #[test]

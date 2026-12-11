@@ -1,5 +1,4 @@
 use core::cmp::Reverse;
-use std::collections::HashMap;
 
 use ordered_float::NotNan;
 
@@ -10,6 +9,7 @@ use crate::{
     game::{POD_SIZE, matchup::Matchup},
     player::{PlayerId, stats::PlayerStats},
     tournament::{Tournament, analytics::Analytics},
+    utils::FastMap,
 };
 
 use super::super::player::info::PlayerInfo;
@@ -119,7 +119,7 @@ where
         player: PlayerId,
         target_elo: f64,
         config: &MatchmakerConfig,
-    ) -> HashMap<PlayerId, PoolEntry<'_>> {
+    ) -> FastMap<PlayerId, PoolEntry<'_>> {
         let calibrate_games = self.tourn.game_config().calibration_games;
 
         let valid_players = self
@@ -172,9 +172,9 @@ struct Candidate<'a> {
 
 fn build_candidates<'a, F>(
     analytics: &Analytics<F>,
-    pool: &'a HashMap<PlayerId, PoolEntry>,
+    pool: &'a FastMap<PlayerId, PoolEntry>,
     player: PlayerId,
-) -> Result<HashMap<PlayerId, Candidate<'a>>, TournamentError>
+) -> Result<FastMap<PlayerId, Candidate<'a>>, TournamentError>
 where
     F: Fn(PlayerId) -> bool,
 {
@@ -198,7 +198,7 @@ where
 
 #[allow(clippy::cast_lossless, reason = "accuracy not needed")]
 fn next_player<'a>(
-    candidates: &HashMap<PlayerId, Candidate<'a>>,
+    candidates: &FastMap<PlayerId, Candidate<'a>>,
     avg_elo: f64,
     deprioritize_unranked: bool,
     deprioritize_precon: bool,
@@ -227,7 +227,7 @@ fn next_player<'a>(
 
 fn record_picked_player<F>(
     analytics: &Analytics<F>,
-    candidates: &mut HashMap<PlayerId, Candidate<'_>>,
+    candidates: &mut FastMap<PlayerId, Candidate<'_>>,
     picked: PlayerId,
 ) where
     F: Fn(PlayerId) -> bool,
