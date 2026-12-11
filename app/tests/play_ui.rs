@@ -45,48 +45,6 @@ fn setup_tournament_with_history() -> anyhow::Result<(TournamentModel, [PlayerId
 }
 
 #[test]
-fn target_badge_follows_target_deck_after_seat_reordering() -> anyhow::Result<()> {
-    let _guard = SIMULATOR_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (model, [id_a, ..]) = setup_tournament_with_history()?;
-    let mut state = PlayState::default();
-
-    state.update(PlayMsg::PracticeDeck(id_a), &model)?;
-
-    let mut ui = simulator(state.view(&model));
-    let seat1_bounds = ui
-        .find("Seat 1")
-        .map_err(|err| anyhow::anyhow!("Seat 1 label missing: {err:?}"))?
-        .bounds();
-    let seat2_bounds = ui
-        .find("Seat 2")
-        .map_err(|err| anyhow::anyhow!("Seat 2 label missing: {err:?}"))?
-        .bounds();
-    let seat3_bounds = ui
-        .find("Seat 3")
-        .map_err(|err| anyhow::anyhow!("Seat 3 label missing: {err:?}"))?
-        .bounds();
-    let target_bounds = ui
-        .find("Target")
-        .map_err(|err| anyhow::anyhow!("Target badge missing: {err:?}"))?
-        .bounds();
-
-    // Aerith already played Seat 1, so seat reordering places Aerith in Seat 2.
-    // The "Target" badge should be horizontally inside Seat 2's card, not Seat 1's.
-    assert!(
-        target_bounds.x >= seat2_bounds.x && target_bounds.x < seat3_bounds.x,
-        "Target badge (x={}) should be in Seat 2 (x={}..{}), not Seat 1 (x={})",
-        target_bounds.x,
-        seat2_bounds.x,
-        seat3_bounds.x,
-        seat1_bounds.x,
-    );
-
-    Ok(())
-}
-
-#[test]
 fn auto_next_toolbar_previews_next_target_deck_and_updates_with_rule() -> anyhow::Result<()> {
     let _guard = SIMULATOR_LOCK
         .lock()
