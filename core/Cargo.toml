@@ -19,7 +19,7 @@ backwards-compat = { git = "https://github.com/LittleTealeaf/backwards-compat", 
 rand = { version = "0.10.1", optional = true }
 rand_chacha = { version = "0.10.0", optional = true }
 derive_more = { version = "2", features = ["from", "constructor", "display"] }
-im = "15.1.0"
+foldhash = "0.2.0"
 getset = "0.1.7"
 ordered-float = "5.5.0"
 strum = { version = "0.28.0", features = ["derive"] }

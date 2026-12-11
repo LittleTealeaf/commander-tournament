@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use commander_tournament_core::{
     analytics::aggregate::AggregateStats,
     player::{
@@ -36,7 +38,7 @@ pub(super) fn render_analytics<'a>(
             ((include_archived || !info.is_archived()) && (include_precons || !info.is_precon()))
                 .then_some(*id)
         })
-        .collect::<im::HashSet<PlayerId>>();
+        .collect::<BTreeSet<PlayerId>>();
 
     let analytics = tournament.analytics().filter_pool(|id| pool.contains(&id));
 
@@ -135,9 +137,7 @@ fn render_seat_advantage<'a>(tournament: &Tournament) -> iced::Element<'a, Overv
         .into()
 }
 
-fn render_color_stats<'a>(
-    stats_map: &std::collections::HashMap<MtgColor, AggregateStats>,
-) -> iced::Element<'a, OverviewMsg> {
+fn render_color_stats<'a>(stats_map: &BTreeMap<MtgColor, AggregateStats>) -> iced::Element<'a, OverviewMsg> {
     let mut col = column![
         text("Win Rate & Avg Elo by Color")
             .font(FONT_BOLD)
@@ -191,7 +191,7 @@ fn render_color_stats<'a>(
 }
 
 fn render_identity_stats<'a>(
-    stats_map: &std::collections::HashMap<ColorIdentity, AggregateStats>,
+    stats_map: &BTreeMap<ColorIdentity, AggregateStats>,
 ) -> iced::Element<'a, OverviewMsg> {
     let mut entries: Vec<(ColorIdentity, AggregateStats)> =
         stats_map.iter().map(|(id, agg)| (*id, agg.clone())).collect();

@@ -1,11 +1,12 @@
 use core::convert::Into;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     error::TournamentError,
     game::entry::GameEntry,
     player::{PlayerId, RegisteredPlayer, info::PlayerInfo},
     tournament::Tournament,
+    utils::FastMap,
 };
 
 impl Tournament {
@@ -18,7 +19,7 @@ impl Tournament {
     }
 
     #[must_use]
-    pub const fn players(&self) -> &HashMap<PlayerId, PlayerInfo> {
+    pub const fn players(&self) -> &BTreeMap<PlayerId, PlayerInfo> {
         &self.players
     }
 
@@ -85,7 +86,7 @@ impl Tournament {
     pub fn merge_players_from_tournament(
         &mut self,
         other: &Self,
-    ) -> Result<HashMap<PlayerId, PlayerId>, TournamentError> {
+    ) -> Result<BTreeMap<PlayerId, PlayerId>, TournamentError> {
         other
             .players()
             .iter()
@@ -123,7 +124,7 @@ impl Tournament {
             return Err(TournamentError::PlayerAlreadyRegistered(info.into_name(), *id));
         }
 
-        let id = self.players.keys().max().map_or(0, |i| i.0 + 1);
+        let id = self.players.last_key_value().map_or(0, |(i, _)| i.0 + 1);
         let id = PlayerId(id);
 
         self.player_names.insert(info.name().to_owned(), id);
@@ -198,11 +199,11 @@ impl Tournament {
             return Ok(());
         }
 
-        let mut map: HashMap<PlayerId, PlayerId> = self.players.keys().map(|&id| (id, id)).collect();
+        let mut map: BTreeMap<PlayerId, PlayerId> = self.players.keys().map(|&id| (id, id)).collect();
         map.insert(other, target);
 
         let mut records = Vec::new();
-        let mut stats = HashMap::new();
+        let mut stats = FastMap::default();
 
         core::mem::swap(&mut records, &mut self.games);
         core::mem::swap(&mut stats, &mut self.stats);

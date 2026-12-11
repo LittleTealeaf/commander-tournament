@@ -1,6 +1,7 @@
 use crate::{
     player::{PlayerId, RegisteredPlayer},
     tournament::Tournament,
+    utils::FastSet,
 };
 
 #[derive(
@@ -77,7 +78,7 @@ fn min_games(tourn: &Tournament, pool: &[PlayerId]) -> Option<(PlayerId, u32)> {
 }
 
 fn longest_break(tourn: &Tournament, pool: &[PlayerId]) -> Option<PlayerId> {
-    let mut pool = pool.iter().copied().collect::<im::HashSet<_>>();
+    let mut pool = pool.iter().copied().collect::<FastSet<_>>();
 
     if pool.len() <= 1 {
         return pool.into_iter().next();

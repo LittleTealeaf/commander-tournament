@@ -72,7 +72,7 @@ impl Tournament {
     }
 
     pub fn register_debug_player(&mut self) -> Result<PlayerId, TournamentError> {
-        let max = self.players().keys().max().map_or(0, |id| id.0 + 1);
+        let max = self.players().last_key_value().map_or(0, |(id, _)| id.0 + 1);
         self.register_player(format!("debug-{max}"))
     }
 
@@ -273,7 +273,7 @@ fn sample_game_loads() {
 
 #[test]
 fn debug_players_are_all_different() {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
 
     let mut t = Tournament::new();
     let tests = [
@@ -285,9 +285,9 @@ fn debug_players_are_all_different() {
     ];
 
     for test in tests {
-        let mut ids = HashSet::new();
+        let mut ids = BTreeSet::new();
         for id in test {
-            assert!(!ids.contains(&id));
+            assert!(!ids.contains(&id), "duplicate debug player id generated");
             ids.insert(id);
         }
     }
