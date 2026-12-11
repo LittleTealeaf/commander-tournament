@@ -13,6 +13,23 @@ pub struct AggregateStats {
 
 impl AggregateStats {
     #[must_use]
+    pub(crate) const fn empty() -> Self {
+        Self {
+            sum_elos: 0.0,
+            count: 0,
+            games: 0,
+            wins: 0,
+        }
+    }
+
+    pub(crate) fn add_player_stats(&mut self, value: &PlayerStats) {
+        self.sum_elos += value.elo();
+        self.count += 1;
+        self.wins += value.wins();
+        self.games += value.games();
+    }
+
+    #[must_use]
     pub const fn count(&self) -> u32 {
         self.count
     }

@@ -5,10 +5,10 @@ use crate::{
     utils::{DeterministicHasher, FastSet},
 };
 
-pub(super) fn next_player(
-    tourn: &Tournament,
+pub(super) fn next_player<'a>(
+    tourn: &'a Tournament,
     mode: NextPlayerMode,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
     match mode {
         NextPlayerMode::Default => {
@@ -25,11 +25,11 @@ pub(super) fn next_player(
     }
 }
 
-pub(super) fn next_from_pool(
-    tourn: &Tournament,
+pub(super) fn next_from_pool<'a>(
+    tourn: &'a Tournament,
     mode: NextPlayerMode,
     pool: &[PlayerId],
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
     match mode {
         NextPlayerMode::Default => {
@@ -46,18 +46,18 @@ pub(super) fn next_from_pool(
     }
 }
 
-fn is_eligible(
-    player: LazyRegisteredPlayer<'_>,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+fn is_eligible<'a>(
+    player: LazyRegisteredPlayer<'a>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> bool {
     !player.info().is_archived()
         && !player.info().is_precon()
         && player_filter.is_none_or(|filter| filter(player))
 }
 
-fn min_games_filtered(
-    tourn: &Tournament,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+fn min_games_filtered<'a>(
+    tourn: &'a Tournament,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<(PlayerId, u32)> {
     let (games, id) = tourn
         .lazy_registered_players()
@@ -67,9 +67,9 @@ fn min_games_filtered(
     Some((id, games))
 }
 
-fn longest_break_filtered(
-    tourn: &Tournament,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+fn longest_break_filtered<'a>(
+    tourn: &'a Tournament,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
     let mut pool = FastSet::with_capacity_and_hasher(tourn.players().len(), DeterministicHasher);
     for player in tourn.lazy_registered_players() {
@@ -80,20 +80,20 @@ fn longest_break_filtered(
     longest_break_set(tourn, pool)
 }
 
-fn matches_pool_filter(
-    tourn: &Tournament,
+fn matches_pool_filter<'a>(
+    tourn: &'a Tournament,
     id: PlayerId,
-    filter: &dyn Fn(LazyRegisteredPlayer<'_>) -> bool,
+    filter: &dyn Fn(LazyRegisteredPlayer<'a>) -> bool,
 ) -> bool {
     tourn
         .get_player_info(&id)
         .is_some_and(|info| filter(LazyRegisteredPlayer::new(id, info, tourn)))
 }
 
-fn min_games_from_pool(
-    tourn: &Tournament,
+fn min_games_from_pool<'a>(
+    tourn: &'a Tournament,
     pool: &[PlayerId],
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<(PlayerId, u32)> {
     let (games, id) = if let Some(filter) = player_filter {
         pool.iter()
@@ -110,10 +110,10 @@ fn min_games_from_pool(
     Some((id, games))
 }
 
-fn longest_break_from_pool(
-    tourn: &Tournament,
+fn longest_break_from_pool<'a>(
+    tourn: &'a Tournament,
     pool: &[PlayerId],
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
     let mut set = FastSet::with_capacity_and_hasher(pool.len(), DeterministicHasher);
     if let Some(filter) = player_filter {

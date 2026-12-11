@@ -15,11 +15,11 @@ struct Candidate<'a> {
     entry: RegisteredPlayer<'a>,
 }
 
-pub(super) fn create_match(
-    tourn: &Tournament,
+pub(super) fn create_match<'a>(
+    tourn: &'a Tournament,
     id: PlayerId,
     config: &MatchmakerConfig,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Result<Matchup, TournamentError> {
     #[allow(clippy::cast_possible_truncation, reason = "POD_SIZE is always small")]
     const U32_POD_SIZE: u32 = POD_SIZE as u32;
@@ -73,7 +73,7 @@ fn build_candidates<'a>(
     tourn: &'a Tournament,
     player: &RegisteredPlayer<'a>,
     config: &MatchmakerConfig,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>,
+    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> FastMap<PlayerId, Candidate<'a>> {
     let target_id = player.id();
     let elo = player.stats().elo();

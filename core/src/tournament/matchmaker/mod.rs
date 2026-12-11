@@ -8,48 +8,13 @@ use crate::{
     game::{matchup::Matchup, next_mode::NextPlayerMode},
     player::{LazyRegisteredPlayer, PlayerId},
     tournament::Tournament,
+    utils::{Filter, NoFilter},
 };
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoFilter;
-
-pub trait PlayerFilter {
-    fn matches(&self, player: LazyRegisteredPlayer<'_>) -> bool;
-
-    fn as_dyn(&self) -> Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool>;
-}
-
-impl PlayerFilter for NoFilter {
-    #[inline]
-    fn matches(&self, _player: LazyRegisteredPlayer<'_>) -> bool {
-        true
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool> {
-        None
-    }
-}
-
-impl<F> PlayerFilter for F
-where
-    F: Fn(LazyRegisteredPlayer<'_>) -> bool,
-{
-    #[inline]
-    fn matches(&self, player: LazyRegisteredPlayer<'_>) -> bool {
-        self(player)
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(LazyRegisteredPlayer<'_>) -> bool> {
-        Some(self)
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct Matchmaker<'a, F = NoFilter>
 where
-    F: PlayerFilter,
+    F: Filter<LazyRegisteredPlayer<'a>>,
 {
     tourn: &'a Tournament,
     player_filter: F,
@@ -69,16 +34,16 @@ impl Tournament {
 
 impl<'a, F> Matchmaker<'a, F>
 where
-    F: PlayerFilter,
+    F: Filter<LazyRegisteredPlayer<'a>>,
 {
-    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(LazyRegisteredPlayer<'_>) -> bool>
+    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(LazyRegisteredPlayer<'a>) -> bool>
     where
-        F2: Fn(LazyRegisteredPlayer<'_>) -> bool,
+        F2: Fn(LazyRegisteredPlayer<'a>) -> bool,
     {
         Matchmaker {
             tourn: self.tourn,
             config: self.config,
-            player_filter: move |player: LazyRegisteredPlayer<'_>| {
+            player_filter: move |player: LazyRegisteredPlayer<'a>| {
                 self.player_filter.matches(player) && filter(player)
             },
         }

@@ -52,6 +52,11 @@ pub struct ColorIdentity(u8);
 
 impl ColorIdentity {
     #[must_use]
+    pub(crate) const fn bits(self) -> u8 {
+        self.0
+    }
+
+    #[must_use]
     pub const fn is_colorless(&self) -> bool {
         self.0 == 0
     }
