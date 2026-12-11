@@ -84,7 +84,7 @@ where
                 config.repeat_penalty,
             )?;
 
-            *slot = candidate.entry.into();
+            *slot = candidate.entry;
 
             if count + 1 < U32_POD_SIZE {
                 record_picked_player(&analytics, &mut candidates, candidate.entry.id());
@@ -115,13 +115,14 @@ where
         &self,
         player: &RegisteredPlayer<'_>,
         config: &MatchmakerConfig,
-    ) -> FastMap<PlayerId, LazyRegisteredPlayer<'_>> {
+    ) -> FastMap<PlayerId, RegisteredPlayer<'_>> {
         let id = player.id();
         let elo = player.stats().elo();
         let valid_players = self
             .tourn
             .lazy_registered_players()
-            .filter(|&p| (self.player_filter)(p) && !p.info().is_archived() && p.id() != id);
+            .filter(|&p| (self.player_filter)(p) && !p.info().is_archived() && p.id() != id)
+            .map(RegisteredPlayer::from);
 
         let (pool, mut outliers): (Vec<_>, Vec<_>) =
             valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
@@ -143,12 +144,12 @@ where
 #[derive(Debug, Clone, Copy)]
 struct Candidate<'a> {
     played: u32,
-    entry: LazyRegisteredPlayer<'a>,
+    entry: RegisteredPlayer<'a>,
 }
 
 fn build_candidates<'a, F>(
     analytics: &Analytics<F>,
-    pool: &'a FastMap<PlayerId, LazyRegisteredPlayer<'a>>,
+    pool: &'a FastMap<PlayerId, RegisteredPlayer<'a>>,
     player: PlayerId,
 ) -> Result<FastMap<PlayerId, Candidate<'a>>, TournamentError>
 where
