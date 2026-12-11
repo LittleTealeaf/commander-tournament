@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug, Clone, getset::WithSetters)]
 pub struct Matchmaker<'a, F>
 where
-    F: Fn(&RegisteredPlayer<'_>) -> bool,
+    F: Fn(RegisteredPlayer<'_>) -> bool,
 {
     tourn: &'a Tournament,
     player_filter: F,
@@ -23,7 +23,7 @@ where
 
 impl Tournament {
     #[must_use]
-    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(&RegisteredPlayer<'_>) -> bool> {
+    pub fn matchmaker(&self) -> Matchmaker<'_, impl Fn(RegisteredPlayer<'_>) -> bool> {
         Matchmaker {
             tourn: self,
             config: None,
@@ -34,11 +34,11 @@ impl Tournament {
 
 impl<'a, F> Matchmaker<'a, F>
 where
-    F: Fn(&RegisteredPlayer<'_>) -> bool,
+    F: Fn(RegisteredPlayer<'_>) -> bool,
 {
-    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(&RegisteredPlayer<'_>) -> bool>
+    pub fn filter_pool<F2>(self, filter: F2) -> Matchmaker<'a, impl Fn(RegisteredPlayer<'_>) -> bool>
     where
-        F2: Fn(&RegisteredPlayer<'_>) -> bool,
+        F2: Fn(RegisteredPlayer<'_>) -> bool,
     {
         Matchmaker {
             tourn: self.tourn,
@@ -119,7 +119,7 @@ where
         let valid_players = self
             .tourn
             .registered_players()
-            .filter(|p| !p.info().is_archived() && (self.player_filter)(p) && p.id() != id);
+            .filter(|p| !p.info().is_archived() && (self.player_filter)(*p) && p.id() != id);
 
         let (pool, mut outliers): (Vec<_>, Vec<_>) =
             valid_players.partition(|entry| (entry.stats().elo() - elo).abs() <= config.elo_range);
