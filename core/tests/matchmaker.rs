@@ -1,5 +1,4 @@
 use commander_tournament_core::{
-    config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, next_mode::NextPlayerMode},
     player::{PlayerId, info::PlayerInfo},
