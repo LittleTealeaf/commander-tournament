@@ -47,8 +47,8 @@ fn select_next(tourn: &Tournament, mode: NextPlayerMode, candidates: FastSet<Pla
                 longest_break_set(tourn, candidates)
             }
         }
-        NextPlayerMode::LongestBreak => longest_break_set(tourn, candidates),
-        NextPlayerMode::LeastGames => min_games(tourn, candidates).map(|(_, id)| id),
+        NextPlayerMode::LeastGames => longest_break_set(tourn, candidates),
+        NextPlayerMode::LongestBreak => min_games(tourn, candidates).map(|(_, id)| id),
     }
 }
 
