@@ -31,6 +31,7 @@ pub struct Tournament {
     games: Vec<GameRecord>,
     #[getset(get = "pub")]
     game_config: GameConfig,
+    match_calc_params: MatchCalcParams<POD_SIZE>,
     #[getset(get = "pub", set = "pub", set_with = "pub", get_mut = "pub")]
     matchmaker_config: MatchmakerConfig,
 }
@@ -45,6 +46,7 @@ impl Tournament {
     #[must_use]
     pub fn new() -> Self {
         let game_config = GameConfig::default();
+        let match_calc_params = MatchCalcParams::new(&game_config);
         Self {
             stats: FastMap::default(),
             default_stats: PlayerStats::new(game_config.initial_elo),
@@ -52,6 +54,7 @@ impl Tournament {
             player_names: FastMap::default(),
             games: Vec::new(),
             game_config,
+            match_calc_params,
             matchmaker_config: MatchmakerConfig::default(),
         }
     }
@@ -70,10 +73,9 @@ impl Tournament {
     pub fn merge(&mut self, other: &Self) -> Result<(), TournamentError> {
         let id_map = self.merge_players_from_tournament(other)?;
         self.games.reserve(other.games.len());
-        let params = MatchCalcParams::<POD_SIZE>::new(self.game_config());
 
         for game in &other.games {
-            self.record_entry_with_params(GameEntry::from(game).map_ids(&id_map)?, &params)?;
+            self.record_entry(GameEntry::from(game).map_ids(&id_map)?)?;
         }
 
         Ok(())
@@ -82,6 +84,7 @@ impl Tournament {
     pub fn into_fresh(&self) -> Result<Self, TournamentError> {
         let mut tourn = Self {
             game_config: self.game_config.clone(),
+            match_calc_params: self.match_calc_params,
             matchmaker_config: self.matchmaker_config.clone(),
             default_stats: self.default_stats.clone(),
             ..Self::new()

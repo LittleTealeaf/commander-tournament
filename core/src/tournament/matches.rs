@@ -8,7 +8,7 @@ use crate::{
     tournament::Tournament,
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct MomentumRef {
     value: f64,
     inv: f64,
@@ -33,7 +33,7 @@ impl MomentumRef {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MatchCalcParams<const T: usize> {
     base_k: f64,
     initial_k: f64,
@@ -157,27 +157,20 @@ impl Tournament {
     #[must_use]
     #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
     pub(crate) fn create_match_players<const T: usize>(&self, players: [PlayerId; T]) -> [MatchPlayer; T] {
-        let params = MatchCalcParams::new(self.game_config());
-        self.create_match_players_with_params(players, &params)
-    }
-
-    #[must_use]
-    #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
-    pub(crate) fn create_match_players_with_params<const T: usize>(
-        &self,
-        players: [PlayerId; T],
-        params: &MatchCalcParams<T>,
-    ) -> [MatchPlayer; T] {
+        let params = MatchCalcParams::<T>::new(self.game_config());
         let stats: [&PlayerStats; T] = array::from_fn(|i| self.get_player_or_default_stats(players[i]));
         params.build_match_players(players, stats)
     }
 
     #[must_use]
     pub(crate) fn create_match_from_registered(&self, players: [RegisteredPlayer<'_>; POD_SIZE]) -> Matchup {
-        let params = MatchCalcParams::new(self.game_config());
-        Matchup(params.build_match_players(players.map(|p| p.id()), players.map(|p| p.stats())))
+        Matchup(
+            self.match_calc_params
+                .build_match_players(players.map(|p| p.id()), players.map(|p| p.stats())),
+        )
     }
 
+    #[allow(clippy::indexing_slicing, reason = "Static POD_SIZE array")]
     pub fn create_match(&self, ids: [PlayerId; 4]) -> Result<Matchup, TournamentError> {
         // First check registration
         for id in &ids {
@@ -186,27 +179,12 @@ impl Tournament {
             }
         }
 
-        Ok(Matchup(self.create_match_players(ids)))
+        let stats: [&PlayerStats; POD_SIZE] = array::from_fn(|i| self.get_player_or_default_stats(ids[i]));
+        Ok(Matchup(self.match_calc_params.build_match_players(ids, stats)))
     }
 
     pub fn record_entry(&mut self, entry: GameEntry) -> Result<(), TournamentError> {
-        let params = MatchCalcParams::new(self.game_config());
-        self.record_entry_with_params(entry, &params)
-    }
-
-    pub(crate) fn record_entry_with_params(
-        &mut self,
-        entry: GameEntry,
-        params: &MatchCalcParams<POD_SIZE>,
-    ) -> Result<(), TournamentError> {
-        let ids = *entry.players();
-        for id in &ids {
-            if !self.is_id_registered(id) {
-                return Err(TournamentError::InvalidPlayerId(*id));
-            }
-        }
-
-        let matchup = Matchup(self.create_match_players_with_params(ids, params));
+        let matchup = self.create_match(*entry.players())?;
         let record = matchup.record(entry.winner())?;
         self.insert_game_record(record);
         Ok(())

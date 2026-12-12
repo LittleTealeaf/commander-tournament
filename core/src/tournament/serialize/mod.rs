@@ -62,9 +62,11 @@ impl TryFrom<SerializedTournament> for Tournament {
     type Error = TournamentError;
     fn try_from(value: SerializedTournament) -> Result<Self, Self::Error> {
         let default_stats = PlayerStats::new(value.game_config.initial_elo);
+        let match_calc_params = MatchCalcParams::new(&value.game_config);
         let mut tournament = Self {
             default_stats,
             game_config: value.game_config,
+            match_calc_params,
             matchmaker_config: value.matchmaker_config,
             players: BTreeMap::from_iter(value.players),
             ..Self::default()
@@ -72,9 +74,8 @@ impl TryFrom<SerializedTournament> for Tournament {
         tournament.update_player_names();
         tournament.stats.reserve(tournament.players.len());
         tournament.games.reserve(value.games.len());
-        let params = MatchCalcParams::<POD_SIZE>::new(tournament.game_config());
         for game in value.games {
-            tournament.record_entry_with_params(game, &params)?;
+            tournament.record_entry(game)?;
         }
 
         Ok(tournament)

@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     error::TournamentError,
-    game::{POD_SIZE, entry::GameEntry},
+    game::entry::GameEntry,
     player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, info::PlayerInfo},
-    tournament::{Tournament, matches::MatchCalcParams},
+    tournament::Tournament,
     utils::{DeterministicHasher, FastMap},
 };
 
@@ -222,13 +222,11 @@ impl Tournament {
         core::mem::swap(&mut records, &mut self.games);
         core::mem::swap(&mut stats, &mut self.stats);
 
-        let params = MatchCalcParams::<POD_SIZE>::new(self.game_config());
-
         (|| {
             for record in &records {
                 let entry: GameEntry = record.into();
                 let mapped = entry.map_ids(&map)?;
-                self.record_entry_with_params(mapped, &params)?;
+                self.record_entry(mapped)?;
             }
             Ok(())
         })()
