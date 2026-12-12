@@ -85,15 +85,17 @@ fn build_candidates<'a>(
     let mut candidates = Vec::with_capacity(config.min_pool_size);
     let mut outliers = Vec::new();
 
-    for lazy in tourn.lazy_registered_players() {
-        if lazy.id() == target_id
-            || lazy.info().is_archived()
-            || !player_filter.is_none_or(|filter| filter(lazy))
-        {
-            continue;
-        }
+    let valid_players = tourn
+        .lazy_registered_players()
+        .filter(|player| {
+            player.id() != target_id
+                && !player.info().is_archived()
+                && player_filter.is_none_or(|filter| filter(*player))
+        })
+        .map(RegisteredPlayer::from)
+        .map(Candidate::new);
 
-        let candidate = Candidate::new(RegisteredPlayer::from(lazy));
+    for candidate in valid_players {
         let diff = (candidate.elo - elo).abs();
         if diff <= config.elo_range {
             candidates.push(candidate);
@@ -104,11 +106,13 @@ fn build_candidates<'a>(
 
     let needed = config.min_pool_size.saturating_sub(candidates.len());
     if needed > 0 && !outliers.is_empty() {
-        if outliers.len() > needed {
-            outliers.select_nth_unstable_by_key(needed - 1, |&(key, _)| key);
-            outliers.truncate(needed);
+        let nth = needed.min(outliers.len()).saturating_sub(1);
+        outliers.select_nth_unstable_by_key(nth, |&(key, _)| key);
+
+        // candidates is already sized up to min, so .extend() adds overhead cost
+        for (_, candidate) in outliers.into_iter().take(needed) {
+            candidates.push(candidate);
         }
-        candidates.extend(outliers.into_iter().map(|(_, candidate)| candidate));
     }
 
     candidates
