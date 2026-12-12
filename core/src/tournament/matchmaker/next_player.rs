@@ -1,7 +1,8 @@
 use crate::{
     game::next_mode::NextPlayerMode,
     player::{LazyRegisteredPlayer, PlayerId},
-    tournament::{Tournament, matchmaker::pool::PlayerIdSet},
+    tournament::Tournament,
+    utils::PlayerIdSet,
 };
 
 pub(super) fn next_player<'a>(
@@ -152,7 +153,7 @@ fn longest_break(tourn: &Tournament, mut pool: PlayerIdSet) -> Option<PlayerId> 
 
 #[cfg(test)]
 mod tests {
-    use crate::{game::entry::GameEntry, tournament::matchmaker::pool::DENSE_ID_LIMIT};
+    use crate::{game::entry::GameEntry, utils::DENSE_PLAYER_ID_LIMIT};
 
     use super::*;
 
@@ -198,7 +199,7 @@ mod tests {
         let entry = GameEntry::new([a, b, c, d], a).unwrap();
         tourn.record_entry(entry).unwrap();
 
-        let base = u32::try_from(DENSE_ID_LIMIT).unwrap();
+        let base = u32::try_from(DENSE_PLAYER_ID_LIMIT).unwrap();
         let high_a = PlayerId(base + 10);
         let high_b = PlayerId(base + 20);
         let pool = [a, b, high_b, high_a];
