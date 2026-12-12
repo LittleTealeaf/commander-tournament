@@ -49,6 +49,17 @@ where
         }
     }
 
+    pub fn with_pool<F2>(self, filter: F2) -> Matchmaker<'a, F2>
+    where
+        F2: Fn(LazyRegisteredPlayer<'a>) -> bool,
+    {
+        Matchmaker {
+            tourn: self.tourn,
+            config: self.config,
+            player_filter: filter,
+        }
+    }
+
     #[must_use]
     pub fn with_config(self, config: MatchmakerConfig) -> Self {
         Self {

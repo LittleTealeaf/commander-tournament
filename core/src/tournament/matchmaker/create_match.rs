@@ -107,7 +107,7 @@ fn build_candidates<'a>(
 
         // candidates is already sized up to min, so .extend() adds overhead cost
         for entry in outliers.into_iter().take(needed) {
-            candidates.insert(entry.id(), Candidate {played: 0, entry});
+            candidates.insert(entry.id(), Candidate { played: 0, entry });
         }
     }
 

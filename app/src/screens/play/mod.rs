@@ -95,7 +95,10 @@ impl PlayState {
         if pool.is_empty() {
             tournament.matchmaker().next_player(self.next_mode)
         } else {
-            tournament.matchmaker().next_from_pool(self.next_mode, &pool)
+            tournament
+                .matchmaker()
+                .with_pool(|player| pool.contains(&player.id()))
+                .next_player(self.next_mode)
         }
     }
 
