@@ -101,10 +101,16 @@ fn build_candidates<'a>(
     let needed = config.min_pool_size.saturating_sub(candidates.len());
     if needed > 0 && !outliers.is_empty() {
         let nth = needed.min(outliers.len()).saturating_sub(1);
-        outliers.select_nth_unstable_by_key(nth, |entry| NotNan::new((entry.stats().elo() - elo).abs()).ok());
-        for entry in outliers.into_iter().take(needed) {
-            candidates.insert(entry.id(), Candidate { played: 0, entry });
-        }
+        outliers.select_nth_unstable_by_key(nth, |entry| {
+            (NotNan::new((entry.stats().elo() - elo).abs()).ok(), entry.id())
+        });
+
+        let selected = outliers
+            .into_iter()
+            .take(needed)
+            .map(|entry| (entry.id(), Candidate { played: 0, entry }));
+
+        candidates.extend(selected);
     }
 
     record_played_games(tourn.games(), &mut candidates, target_id);
