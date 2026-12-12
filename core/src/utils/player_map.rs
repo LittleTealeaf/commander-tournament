@@ -1,70 +1,14 @@
-use core::hash::BuildHasher;
-use core::num::ParseIntError;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::{
+    player::PlayerId,
+    utils::hash::{DeterministicHasher, FastMap},
+};
 
-use foldhash::fast::FixedState;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-use crate::player::PlayerId;
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoFilter;
-
-pub trait Filter<T> {
-    fn matches(&self, item: T) -> bool;
-
-    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool>;
-}
-
-impl<T> Filter<T> for NoFilter {
-    #[inline]
-    fn matches(&self, _item: T) -> bool {
-        true
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool> {
-        None
-    }
-}
-
-impl<T, F> Filter<T> for F
-where
-    F: Fn(T) -> bool,
-{
-    #[inline]
-    fn matches(&self, item: T) -> bool {
-        self(item)
-    }
-
-    #[inline]
-    fn as_dyn(&self) -> Option<&dyn Fn(T) -> bool> {
-        Some(self)
-    }
-}
-
-const FIXED_HASH_SEED: u64 = 0x517c_c1b7_2722_0a95;
-
-/// Deterministic, zero-sized `BuildHasher` backed by `foldhash::fast::FixedState`.
+/// Upper bound on `max_id` for using a direct-indexed `Vec` instead of a hash map.
 ///
-/// Produces identical hash values and bucket layouts across runs so benchmarks and
-/// internal lookups are reproducible without `RandomState` entropy overhead.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct DeterministicHasher;
-
-impl BuildHasher for DeterministicHasher {
-    type Hasher = <FixedState as BuildHasher>::Hasher;
-
-    #[inline]
-    fn build_hasher(&self) -> Self::Hasher {
-        FixedState::with_seed(FIXED_HASH_SEED).build_hasher()
-    }
-}
-
-pub(crate) type FastMap<K, V> = HashMap<K, V, DeterministicHasher>;
-pub(crate) type FastSet<T> = HashSet<T, DeterministicHasher>;
-
-pub(crate) const DENSE_PLAYER_ID_LIMIT: usize = 4096;
+/// Typical tournaments assign sequential `PlayerId`s (`0..N`), so `max_id` stays well below
+/// this threshold and lookups become a single array load without hashing. Larger or sparse
+/// IDs fall back to `FastMap` to keep memory bounded.
+pub const DENSE_PLAYER_ID_LIMIT: usize = 4096;
 
 #[derive(Debug, Clone)]
 enum PlayerIdMapInner<V> {
@@ -72,13 +16,16 @@ enum PlayerIdMapInner<V> {
     Sparse(FastMap<PlayerId, V>),
 }
 
-/// Dense-vector-backed map for sequential [`PlayerId`]s below [`DENSE_PLAYER_ID_LIMIT`],
-/// falling back to a [`FastMap`] when IDs are sparse or large.
+/// Fast lookup map keyed by [`PlayerId`].
+///
+/// Uses a dense `Vec<Option<V>>` when `max_id < DENSE_PLAYER_ID_LIMIT` for O(1) non-hashed
+/// access, and falls back to a [`FastMap`] for larger or sparse ID ranges.
 #[derive(Debug, Clone)]
-pub(crate) struct PlayerIdMap<V>(PlayerIdMapInner<V>);
+pub struct PlayerIdMap<V>(PlayerIdMapInner<V>);
 
 impl<V> PlayerIdMap<V> {
-    pub(crate) fn new(max_id: usize, capacity: usize) -> Self
+    #[must_use]
+    pub fn new(max_id: usize, capacity: usize) -> Self
     where
         V: Clone,
     {
@@ -95,8 +42,9 @@ impl<V> PlayerIdMap<V> {
         }
     }
 
+    #[must_use]
     #[inline]
-    pub(crate) fn get(&self, id: PlayerId) -> Option<&V> {
+    pub fn get(&self, id: PlayerId) -> Option<&V> {
         match &self.0 {
             PlayerIdMapInner::Dense { slots, .. } => slots.get(id.0 as usize).and_then(Option::as_ref),
             PlayerIdMapInner::Sparse(map) => map.get(&id),
@@ -104,7 +52,7 @@ impl<V> PlayerIdMap<V> {
     }
 
     #[inline]
-    pub(crate) fn insert(&mut self, id: PlayerId, value: V) -> Option<V> {
+    pub fn insert(&mut self, id: PlayerId, value: V) -> Option<V> {
         match &mut self.0 {
             PlayerIdMapInner::Dense { slots, len } => {
                 let slot = slots.get_mut(id.0 as usize)?;
@@ -119,7 +67,7 @@ impl<V> PlayerIdMap<V> {
     }
 
     #[inline]
-    pub(crate) fn remove(&mut self, id: PlayerId) -> Option<V> {
+    pub fn remove(&mut self, id: PlayerId) -> Option<V> {
         match &mut self.0 {
             PlayerIdMapInner::Dense { slots, len } => {
                 let prev = slots.get_mut(id.0 as usize)?.take()?;
@@ -130,20 +78,23 @@ impl<V> PlayerIdMap<V> {
         }
     }
 
+    #[must_use]
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         match &self.0 {
             PlayerIdMapInner::Dense { len, .. } => *len,
             PlayerIdMapInner::Sparse(map) => map.len(),
         }
     }
 
+    #[must_use]
     #[inline]
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    pub(crate) fn min_key(&self) -> Option<PlayerId> {
+    #[must_use]
+    pub fn min_key(&self) -> Option<PlayerId> {
         match &self.0 {
             PlayerIdMapInner::Dense { slots, .. } => slots
                 .iter()
@@ -155,116 +106,47 @@ impl<V> PlayerIdMap<V> {
     }
 
     #[cfg(test)]
-    pub(crate) const fn is_dense(&self) -> bool {
+    pub const fn is_dense(&self) -> bool {
         matches!(self.0, PlayerIdMapInner::Dense { .. })
     }
 }
 
-/// Set of [`PlayerId`]s backed by [`PlayerIdMap<()>`].
+/// Fast [`PlayerId`] set backed by [`PlayerIdMap<()>`] (`Option<()>` occupies 1 byte per slot).
 #[derive(Debug, Clone)]
-pub(crate) struct PlayerIdSet(PlayerIdMap<()>);
+pub struct PlayerIdSet(PlayerIdMap<()>);
 
 impl PlayerIdSet {
-    pub(crate) fn new(max_id: usize, capacity: usize) -> Self {
+    #[must_use]
+    pub fn new(max_id: usize, capacity: usize) -> Self {
         Self(PlayerIdMap::new(max_id, capacity))
     }
 
     #[inline]
-    pub(crate) fn insert(&mut self, id: PlayerId) -> bool {
+    pub fn insert(&mut self, id: PlayerId) -> bool {
         self.0.insert(id, ()).is_none()
     }
 
     #[inline]
-    pub(crate) fn remove(&mut self, id: PlayerId) -> bool {
+    pub fn remove(&mut self, id: PlayerId) -> bool {
         self.0.remove(id).is_some()
     }
 
+    #[must_use]
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.0.len()
     }
 
+    #[must_use]
     #[inline]
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub(crate) fn min_remaining(&self) -> Option<PlayerId> {
+    #[must_use]
+    pub fn min_remaining(&self) -> Option<PlayerId> {
         self.0.min_key()
     }
-}
-
-pub(crate) trait IntoCopiedIter<K, V>
-where
-    K: Copy,
-    V: Copy,
-{
-    fn iter_copied(&self) -> impl Iterator<Item = (K, V)>;
-}
-
-impl<K, V, S> IntoCopiedIter<K, V> for HashMap<K, V, S>
-where
-    K: Copy,
-    V: Copy,
-{
-    fn iter_copied(&self) -> impl Iterator<Item = (K, V)> {
-        self.iter().map(|(&k, &v)| (k, v))
-    }
-}
-
-impl<K, V> IntoCopiedIter<K, V> for BTreeMap<K, V>
-where
-    K: Copy,
-    V: Copy,
-{
-    fn iter_copied(&self) -> impl Iterator<Item = (K, V)> {
-        self.iter().map(|(&k, &v)| (k, v))
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-pub(crate) enum DeserializableMap<T> {
-    Integer(BTreeMap<u32, T>),
-    String(BTreeMap<String, T>),
-}
-
-impl<T> DeserializableMap<T>
-where
-    T: for<'a> Deserialize<'a>,
-{
-    pub(crate) fn deserialize_to_map<'de, D>(deserializer: D) -> Result<BTreeMap<u32, T>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let variant = Self::deserialize(deserializer)?;
-        variant.try_into().map_err(serde::de::Error::custom)
-    }
-}
-
-impl<T> TryFrom<DeserializableMap<T>> for BTreeMap<u32, T> {
-    type Error = ParseIntError;
-    fn try_from(value: DeserializableMap<T>) -> Result<Self, Self::Error> {
-        match value {
-            DeserializableMap::<T>::Integer(map) => Ok(map),
-            DeserializableMap::<T>::String(map) => map
-                .into_iter()
-                .map(|(key, val)| key.parse().map(|id| (id, val)))
-                .collect(),
-        }
-    }
-}
-
-/// For use with serde's `serialize_with` attribute
-pub fn ordered_map<S, K, V, HS>(value: &HashMap<K, V, HS>, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-    HS: BuildHasher,
-    V: Serialize,
-    K: Ord + Serialize,
-{
-    let ordered: BTreeMap<_, _> = value.iter().collect();
-    ordered.serialize(serializer)
 }
 
 #[cfg(test)]
@@ -272,33 +154,15 @@ mod tests {
     use super::*;
 
     #[test]
-    #[allow(clippy::indexing_slicing, reason = "tests")]
-    fn is_copied() {
-        let map = BTreeMap::from([(1, 2), (3, 4), (5, 6)]);
-        let values = map.iter_copied();
-        for (key, value) in values {
-            assert_eq!(&map[&key], &value, "copied value should match map entry");
-        }
-    }
-
-    #[test]
-    fn deterministic_hasher_is_consistent() {
-        let first = DeterministicHasher.hash_one("commander-tournament");
-        let second = DeterministicHasher.hash_one("commander-tournament");
-        assert_eq!(
-            first, second,
-            "deterministic hasher should produce identical hashes"
-        );
-    }
-
-    #[test]
     fn player_id_map_dense_and_sparse() {
         let mut dense = PlayerIdMap::new(4, 2);
         assert!(dense.is_dense(), "small max_id should use dense storage");
         assert!(dense.is_empty(), "new map should be empty");
+        assert_eq!(dense.min_key(), None, "empty dense map has no min_key");
 
         let id0 = PlayerId(0);
         let id3 = PlayerId(3);
+        let out_of_bounds = PlayerId(10);
         assert_eq!(dense.insert(id3, 30), None, "first insert returns None");
         assert_eq!(dense.insert(id0, 10), None, "second insert returns None");
         assert_eq!(
@@ -308,17 +172,33 @@ mod tests {
         );
         assert_eq!(dense.len(), 2, "len tracks unique keys");
         assert_eq!(dense.get(id0), Some(&15), "get reflects updated value");
+        assert_eq!(dense.get(out_of_bounds), None, "out-of-bounds get returns None");
+        assert_eq!(
+            dense.remove(out_of_bounds),
+            None,
+            "out-of-bounds remove returns None"
+        );
         assert_eq!(dense.min_key(), Some(id0), "min_key returns smallest active ID");
         assert_eq!(dense.remove(id0), Some(15), "remove returns removed value");
         assert_eq!(dense.remove(id0), None, "second remove returns None");
         assert_eq!(dense.len(), 1, "len decrements on removal");
         assert_eq!(dense.min_key(), Some(id3), "min_key updates after removal");
 
+        let boundary_dense = PlayerIdMap::<usize>::new(DENSE_PLAYER_ID_LIMIT - 1, 1);
+        assert!(
+            boundary_dense.is_dense(),
+            "DENSE_PLAYER_ID_LIMIT - 1 should still use dense storage"
+        );
+
         let base = u32::try_from(DENSE_PLAYER_ID_LIMIT).unwrap();
-        let high_a = PlayerId(base + 5);
+        let high_a = PlayerId(base);
         let high_b = PlayerId(base + 10);
-        let mut sparse = PlayerIdMap::new(DENSE_PLAYER_ID_LIMIT + 10, 2);
-        assert!(!sparse.is_dense(), "large max_id should use sparse storage");
+        let mut sparse = PlayerIdMap::new(DENSE_PLAYER_ID_LIMIT, 2);
+        assert!(
+            !sparse.is_dense(),
+            "DENSE_PLAYER_ID_LIMIT should switch to sparse storage"
+        );
+        assert_eq!(sparse.min_key(), None, "empty sparse map has no min_key");
         sparse.insert(high_b, 200);
         sparse.insert(high_a, 100);
         assert_eq!(sparse.len(), 2, "sparse len tracks entries");
@@ -331,6 +211,7 @@ mod tests {
     #[test]
     fn player_id_set_dense_and_sparse() {
         let mut set = PlayerIdSet::new(3, 2);
+        assert!(set.is_empty(), "new set starts empty");
         assert!(set.insert(PlayerId(2)), "first insert returns true");
         assert!(!set.insert(PlayerId(2)), "duplicate insert returns false");
         assert!(set.insert(PlayerId(1)), "second ID insert returns true");

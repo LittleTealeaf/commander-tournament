@@ -135,6 +135,8 @@ fn longest_break_from_pool<'a>(
     longest_break(tourn, set)
 }
 
+/// Walks recorded games newest-to-oldest, eliminating players until one remains
+/// (breaking ties for players with zero recorded games by lowest `PlayerId`).
 fn longest_break(tourn: &Tournament, mut pool: PlayerIdSet) -> Option<PlayerId> {
     if pool.len() <= 1 {
         return pool.min_remaining();
@@ -208,6 +210,29 @@ mod tests {
             longest_break_from_pool(&tourn, &pool, None),
             Some(high_a),
             "sparse fallback returns minimum unplayed PlayerId"
+        );
+    }
+
+    #[test]
+    fn longest_break_respects_custom_player_filter() {
+        let mut tourn = Tournament::new();
+        let [a, b, c, d] = tourn.register_debug_players().unwrap();
+        // Record a game with a, b, c, d where `d` was seen last, so without filtering `d` wins.
+        // Excluding `d` via filter should pick `c` instead, both for filtered and custom-pool paths.
+        tourn
+            .record_entry(GameEntry::new([a, b, c, d], a).unwrap())
+            .unwrap();
+
+        let exclude_d = |player: LazyRegisteredPlayer<'_>| player.id() != d;
+        assert_eq!(
+            longest_break_filtered(&tourn, Some(&exclude_d)),
+            Some(c),
+            "longest_break_filtered should honor custom filter"
+        );
+        assert_eq!(
+            longest_break_from_pool(&tourn, &[a, b, c, d], Some(&exclude_d)),
+            Some(c),
+            "longest_break_from_pool should honor custom filter"
         );
     }
 }

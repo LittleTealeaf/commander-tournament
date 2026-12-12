@@ -24,11 +24,14 @@ pub(super) fn create_match<'a>(
     const U32_POD_SIZE: u32 = POD_SIZE as u32;
 
     let player = tourn.require_registered_player(id)?;
+
+    // 1. Gather eligible opponents within `elo_range` (or nearest outliers up to `min_pool_size`).
     let candidates = build_candidates(tourn, &player, config, player_filter);
     if candidates.len() < POD_SIZE - 1 {
         return Err(TournamentError::NotEnoughPlayers);
     }
 
+    // 2. Index candidates for O(1) repeat-game tallying and count matches already played with seat 0.
     let mut pool = CandidatePool::from_candidates(candidates);
     record_played_games(tourn.games(), &mut pool, player.id());
 
@@ -40,6 +43,7 @@ pub(super) fn create_match<'a>(
     let mut count_precon = usize::from(player.info().is_precon());
     let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
+    // 3. Greedily pick remaining seats, updating repeat counts after each pick except the last seat.
     let [_, remaining_slots @ ..] = &mut game_players;
     for slot in remaining_slots {
         let avg_elo = elo_sum / f64::from(count);
@@ -64,6 +68,7 @@ pub(super) fn create_match<'a>(
         }
     }
 
+    // 4. Optionally balance seat order and build the Matchup directly from the resolved players.
     let ordered_players = if config.reorder_players {
         reorder_players(game_players)
     } else {
@@ -129,25 +134,26 @@ fn next_candidate_idx(
     candidates
         .iter()
         .enumerate()
-        .filter_map(|(idx, cand)| {
-            let elo_diff = (cand.elo - avg_elo).abs();
-            let penalty = cand.played as f64 * repeat_penalty;
+        .filter_map(|(idx, candidate)| {
+            let elo_diff = (candidate.elo - avg_elo).abs();
+            let penalty = candidate.played as f64 * repeat_penalty;
             let score = NotNan::new(elo_diff + penalty).ok()?;
 
             let key = (
-                deprioritize_unranked && cand.is_unranked,
-                deprioritize_precon && cand.is_precon,
+                deprioritize_unranked && candidate.is_unranked,
+                deprioritize_precon && candidate.is_precon,
                 score,
-                cand.entry.id(),
+                candidate.entry.id(),
             );
 
             Some((key, idx))
         })
-        .min_by(|(a, _), (b, _)| a.cmp(b))
+        .min_by_key(|&(key, _)| key)
         .map(|(_, idx)| idx)
         .ok_or(TournamentError::NotEnoughPlayers)
 }
 
+/// Adds how many times each remaining candidate in `pool` has shared a pod with `picked`.
 fn record_played_games(games: &[GameRecord], pool: &mut CandidatePool<'_>, picked: PlayerId) {
     for game in games {
         let players = game.players();
@@ -162,9 +168,9 @@ fn record_played_games(games: &[GameRecord], pool: &mut CandidatePool<'_>, picke
         for player in players {
             let id = player.id();
             if id != picked
-                && let Some(cand) = pool.get_mut(id)
+                && let Some(candidate) = pool.get_mut(id)
             {
-                cand.played += occurrences;
+                candidate.played += occurrences;
             }
         }
     }

@@ -3,6 +3,8 @@ use crate::{
     utils::PlayerIdMap,
 };
 
+/// Matchmaking candidate entry with frequently scored fields cached inline
+/// so selection loops scan contiguous memory without chasing pointers.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Candidate<'a> {
     pub(super) played: u32,
@@ -26,6 +28,8 @@ impl<'a> Candidate<'a> {
     }
 }
 
+/// Contiguous candidate list paired with a [`PlayerIdMap`] index so both
+/// sequential scoring scans and O(1) `swap_remove` / lookup stay synchronized.
 pub(super) struct CandidatePool<'a> {
     candidates: Vec<Candidate<'a>>,
     index: PlayerIdMap<usize>,
