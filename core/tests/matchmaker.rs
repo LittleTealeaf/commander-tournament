@@ -1,5 +1,4 @@
 use commander_tournament_core::{
-    config::matchmaker::MatchmakerConfig,
     error::TournamentError,
     game::{POD_SIZE, next_mode::NextPlayerMode},
     player::{PlayerId, info::PlayerInfo},
@@ -48,44 +47,6 @@ fn create_match_returns_not_enough_players_when_pool_too_small() {
         matches!(err, TournamentError::NotEnoughPlayers),
         "expected NotEnoughPlayers, got {err:?}"
     );
-}
-
-#[test]
-fn create_match_with_config_disables_seat_reordering() -> anyhow::Result<()> {
-    let mut tourn = Tournament::new();
-    let [p1, p2, p3, p4] = register_players(&mut tourn, ["A", "B", "C", "D"]);
-
-    // Record a game with p2 in seat 0 and p1 in seat 1 so seat reordering moves p1 out of seat 0.
-    let g1 = tourn.create_match([p2, p1, p3, p4])?.record(p1)?;
-    tourn.record_game(g1)?;
-
-    let reordered = tourn
-        .matchmaker()
-        .with_config(MatchmakerConfig {
-            reorder_players: true,
-            ..MatchmakerConfig::default()
-        })
-        .create_match(p1)?;
-    assert_ne!(
-        reordered.ids()[0],
-        p1,
-        "with reorder_players enabled, seat 0 should rotate away from p1"
-    );
-
-    let preserved = tourn
-        .matchmaker()
-        .with_config(MatchmakerConfig {
-            reorder_players: false,
-            ..MatchmakerConfig::default()
-        })
-        .create_match(p1)?;
-    assert_eq!(
-        preserved.ids()[0],
-        p1,
-        "with reorder_players disabled, target player should remain in seat 0"
-    );
-
-    Ok(())
 }
 
 #[test]

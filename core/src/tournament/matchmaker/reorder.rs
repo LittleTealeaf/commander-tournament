@@ -2,17 +2,17 @@ use core::cmp::Reverse;
 
 use crate::{
     game::POD_SIZE,
-    player::{PlayerId, RegisteredPlayer, stats::PlayerStats},
+    player::{PlayerId, RegisteredPlayer},
 };
 
-struct PlayerEntry<'a> {
+struct PlayerEntry {
     id: PlayerId,
     orig_idx: usize,
-    stats: &'a PlayerStats,
+    seats: [u32; POD_SIZE],
 }
 
 struct BestPick {
-    count: u32,
+    score: u32,
     active_idx: usize,
     orig_idx: usize,
     seat: usize,
@@ -21,10 +21,15 @@ struct BestPick {
 pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
     let mut orig_idx = 0usize;
     let mut entries = players.map(|p| {
+        let seats_played = p.stats().seats_played();
+        let max = {
+            let [first, ..] = seats_played;
+            seats_played.into_iter().max().unwrap_or(first)
+        };
         let entry = PlayerEntry {
             id: p.id(),
             orig_idx,
-            stats: p.stats(),
+            seats: seats_played.map(|i| max - i),
         };
         orig_idx += 1;
         entry
@@ -40,21 +45,21 @@ pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [Pla
         let mut best: Option<BestPick> = None;
 
         for (active_idx, entry) in active.iter().enumerate() {
-            for (seat, &count) in entry.stats.seats_played().iter().enumerate() {
+            for (seat, &score) in entry.seats.iter().enumerate() {
                 if claimed.get(seat).copied().unwrap_or(true) {
                     continue;
                 }
 
                 let candidate = BestPick {
-                    count,
+                    score,
                     active_idx,
                     orig_idx: entry.orig_idx,
                     seat,
                 };
 
                 if best.as_ref().is_none_or(|current| {
-                    (Reverse(candidate.count), candidate.orig_idx, candidate.seat)
-                        < (Reverse(current.count), current.orig_idx, current.seat)
+                    (Reverse(candidate.score), candidate.orig_idx, candidate.seat)
+                        < (Reverse(current.score), current.orig_idx, current.seat)
                 }) {
                     best = Some(candidate);
                 }
