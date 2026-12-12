@@ -73,11 +73,11 @@ where
     }
 
     #[must_use]
-    pub fn next_player(&'a self, mode: NextPlayerMode) -> Option<PlayerId> {
-        next_player::next_player(self.tourn, mode, &self.player_filter)
+    pub fn next_player(&self, mode: NextPlayerMode) -> Option<PlayerId> {
+        next_player::next_player(self.tourn, mode, self.player_filter.as_dyn())
     }
 
-    pub fn next_match(&'a self, mode: NextPlayerMode) -> Result<Matchup, TournamentError> {
+    pub fn next_match(&self, mode: NextPlayerMode) -> Result<Matchup, TournamentError> {
         let player = self.next_player(mode).ok_or(TournamentError::NotEnoughPlayers)?;
         self.create_match(player)
     }
