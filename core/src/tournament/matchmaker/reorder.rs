@@ -5,6 +5,9 @@ use crate::{
     player::{PlayerId, RegisteredPlayer},
 };
 
+#[allow(clippy::cast_possible_truncation, reason = "POD_SIZE is always small")]
+const U32_POD_SIZE: u32 = POD_SIZE as u32;
+
 struct PlayerEntry {
     id: PlayerId,
     orig_idx: usize,
@@ -21,15 +24,16 @@ struct BestPick {
 pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
     let mut orig_idx = 0usize;
     let mut entries = players.map(|p| {
-        let seats_played = p.stats().seats_played();
-        let max = {
-            let [first, ..] = seats_played;
-            seats_played.into_iter().max().unwrap_or(first)
-        };
+        let stats = p.stats();
+        let games = stats.games();
+        let played = stats.seats_played();
         let entry = PlayerEntry {
             id: p.id(),
             orig_idx,
-            seats: seats_played.map(|i| max - i),
+            seats: played.map(|c| {
+                let sub = U32_POD_SIZE * c;
+                games.saturating_sub(sub)
+            }),
         };
         orig_idx += 1;
         entry
