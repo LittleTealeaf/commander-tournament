@@ -56,12 +56,6 @@ impl Tournament {
         Some(RegisteredPlayer::new(id, info, stats))
     }
 
-    #[must_use]
-    pub fn get_lazy_registered_player(&self, id: PlayerId) -> Option<LazyRegisteredPlayer<'_>> {
-        let info = self.get_player_info(&id)?;
-        Some(LazyRegisteredPlayer::new(id, info, self))
-    }
-
     pub fn require_registered_player(&self, id: PlayerId) -> Result<RegisteredPlayer<'_>, TournamentError> {
         self.get_registered_player(id)
             .ok_or(TournamentError::InvalidPlayerId(id))
