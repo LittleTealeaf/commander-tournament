@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.2](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.7.1...commander_tournament_core-v2.7.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* re-ordering properly uses score instead of count ([#279](https://github.com/LittleTealeaf/commander-tournament/issues/279)) ([3130898](https://github.com/LittleTealeaf/commander-tournament/commit/3130898dff2e3101b5b49822373de5dd06a3bf5c))
+
 ## [2.7.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.7.0...commander_tournament_core-v2.7.1) (2026-12-11)
 
 
