@@ -10,9 +10,10 @@ use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     error::TournamentError,
     game::{POD_SIZE, entry::GameEntry},
-    player::{PlayerId, info::PlayerInfo},
+    player::{PlayerId, info::PlayerInfo, stats::PlayerStats},
     tournament::{
         Tournament,
+        matches::MatchCalcParams,
         serialize::{v7::V7Tournament, v8::V8Tournament},
     },
 };
@@ -60,15 +61,20 @@ impl From<&Tournament> for SerializedTournament {
 impl TryFrom<SerializedTournament> for Tournament {
     type Error = TournamentError;
     fn try_from(value: SerializedTournament) -> Result<Self, Self::Error> {
+        let default_stats = PlayerStats::new(value.game_config.initial_elo);
         let mut tournament = Self {
+            default_stats,
             game_config: value.game_config,
             matchmaker_config: value.matchmaker_config,
             players: BTreeMap::from_iter(value.players),
             ..Self::default()
         };
-        tournament.reload()?;
+        tournament.update_player_names();
+        tournament.stats.reserve(tournament.players.len());
+        tournament.games.reserve(value.games.len());
+        let params = MatchCalcParams::<POD_SIZE>::new(tournament.game_config());
         for game in value.games {
-            tournament.record_entry(game)?;
+            tournament.record_entry_with_params(game, &params)?;
         }
 
         Ok(tournament)

@@ -12,8 +12,9 @@ use self::serialize::SerializedTournament;
 use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     error::TournamentError,
-    game::{entry::GameEntry, record::GameRecord},
+    game::{POD_SIZE, entry::GameEntry, record::GameRecord},
     player::{PlayerId, info::PlayerInfo, stats::PlayerStats},
+    tournament::matches::MatchCalcParams,
     utils::FastMap,
 };
 use backwards_compat::backwards_compat;
@@ -68,9 +69,11 @@ impl Tournament {
 
     pub fn merge(&mut self, other: &Self) -> Result<(), TournamentError> {
         let id_map = self.merge_players_from_tournament(other)?;
+        self.games.reserve(other.games.len());
+        let params = MatchCalcParams::<POD_SIZE>::new(self.game_config());
 
         for game in &other.games {
-            self.record_entry(GameEntry::from(game).map_ids(&id_map)?)?;
+            self.record_entry_with_params(GameEntry::from(game).map_ids(&id_map)?, &params)?;
         }
 
         Ok(())

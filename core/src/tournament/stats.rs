@@ -1,23 +1,26 @@
 use crate::{
     error::TournamentError,
+    game::POD_SIZE,
     player::{PlayerId, stats::PlayerStats},
-    tournament::Tournament,
-    utils::FastMap,
+    tournament::{Tournament, matches::MatchCalcParams},
+    utils::{DeterministicHasher, FastMap},
 };
 
 impl Tournament {
     pub fn recalculate_stats(&mut self) -> Result<(), TournamentError> {
         self.default_stats = PlayerStats::new(self.game_config().initial_elo);
 
-        let mut stats = FastMap::default();
-        let mut games = Vec::new();
+        let mut stats = FastMap::with_capacity_and_hasher(self.players.len(), DeterministicHasher);
+        let mut games = Vec::with_capacity(self.games.len());
 
         core::mem::swap(&mut self.stats, &mut stats);
         core::mem::swap(&mut self.games, &mut games);
 
+        let params = MatchCalcParams::<POD_SIZE>::new(self.game_config());
+
         (|| {
             for record in &games {
-                self.record_entry(record.into())?;
+                self.record_entry_with_params(record.into(), &params)?;
             }
             Ok(())
         })()
