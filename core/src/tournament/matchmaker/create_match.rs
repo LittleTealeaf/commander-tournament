@@ -105,12 +105,10 @@ fn build_candidates<'a>(
             (NotNan::new((entry.stats().elo() - elo).abs()).ok(), entry.id())
         });
 
-        let selected = outliers
-            .into_iter()
-            .take(needed)
-            .map(|entry| (entry.id(), Candidate { played: 0, entry }));
-
-        candidates.extend(selected);
+        // candidates is already sized up to min, so .extend() adds overhead cost
+        for entry in outliers.into_iter().take(needed) {
+            candidates.insert(entry.id(), Candidate {played: 0, entry});
+        }
     }
 
     record_played_games(tourn.games(), &mut candidates, target_id);
