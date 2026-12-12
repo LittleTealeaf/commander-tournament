@@ -9,6 +9,31 @@ use crate::{
 };
 
 #[derive(Debug, Clone, Copy)]
+struct MomentumRef {
+    value: f64,
+    inv: f64,
+}
+
+impl MomentumRef {
+    #[inline]
+    const fn new(value: f64) -> Self {
+        let inv = if value > 0.0 { 1.0 / value } else { 0.0 };
+        Self { value, inv }
+    }
+
+    #[inline]
+    fn normalize(self, abs_momentum: f64) -> f64 {
+        if self.value > 0.0 {
+            (abs_momentum * self.inv).clamp(0.0, 1.0)
+        } else if self.value >= 0.0 {
+            (abs_momentum / self.value).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct MatchCalcParams<const T: usize> {
     base_k: f64,
     initial_k: f64,
@@ -16,10 +41,8 @@ pub struct MatchCalcParams<const T: usize> {
     k_calibration_slope: f64,
     k_momentum_delta: f64,
     p_even: f64,
-    m_ref_win: f64,
-    m_ref_loss: f64,
-    inv_m_ref_win: f64,
-    inv_m_ref_loss: f64,
+    m_ref_win: MomentumRef,
+    m_ref_loss: MomentumRef,
     inv_scale_ln10: f64,
 }
 
@@ -31,10 +54,8 @@ impl<const T: usize> MatchCalcParams<T> {
         let p_even = 1.0 / T as f64;
         let decay = 1.0 - alpha;
 
-        let m_ref_win = (1.0 - p_even) * (1.0 - decay.powi(config.momentum_wins));
-        let m_ref_loss = p_even * (1.0 - decay.powi(config.momentum_losses));
-        let inv_m_ref_win = if m_ref_win > 0.0 { 1.0 / m_ref_win } else { 0.0 };
-        let inv_m_ref_loss = if m_ref_loss > 0.0 { 1.0 / m_ref_loss } else { 0.0 };
+        let m_ref_win = MomentumRef::new((1.0 - p_even) * (1.0 - decay.powi(config.momentum_wins)));
+        let m_ref_loss = MomentumRef::new(p_even * (1.0 - decay.powi(config.momentum_losses)));
 
         let k_calibration_slope = if config.calibration_games > 0 {
             -(config.initial_k - config.base_k) / f64::from(config.calibration_games)
@@ -51,74 +72,76 @@ impl<const T: usize> MatchCalcParams<T> {
             p_even,
             m_ref_win,
             m_ref_loss,
-            inv_m_ref_win,
-            inv_m_ref_loss,
             inv_scale_ln10: LN_10 / config.logistic_scale,
         }
     }
-}
 
-#[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
-fn create_match_players_from_stats<const T: usize>(
-    players: [PlayerId; T],
-    stats: [&PlayerStats; T],
-    params: &MatchCalcParams<T>,
-) -> [MatchPlayer; T] {
-    let max_elo = stats
-        .iter()
-        .map(|stats| stats.elo())
-        .fold(f64::NEG_INFINITY, f64::max);
-
-    let gamma: [f64; T] = array::from_fn(|i| {
-        let diff = stats[i].elo() - max_elo;
-        if diff >= 0.0 {
-            1.0
+    #[inline]
+    fn calibration_k(&self, games: u32) -> f64 {
+        if self.calibration_games == 0 || games >= self.calibration_games {
+            self.base_k
         } else {
-            (diff * params.inv_scale_ln10).exp()
+            f64::from(games).mul_add(self.k_calibration_slope, self.initial_k)
         }
-    });
+    }
 
-    let total_gamma: f64 = gamma.iter().sum();
-    let (inv_total_gamma, use_even) = if total_gamma > 0.0 {
-        (1.0 / total_gamma, false)
-    } else {
-        (0.0, true)
-    };
+    #[inline]
+    fn momentum_k(&self, momentum: f64) -> f64 {
+        let m_ref = if momentum >= 0.0 {
+            self.m_ref_win
+        } else {
+            self.m_ref_loss
+        };
+        let x = m_ref.normalize(momentum.abs());
+        (x * x).mul_add(self.k_momentum_delta, self.base_k)
+    }
 
-    array::from_fn(|i| {
-        let games = stats[i].games();
-        let calibration_k = if params.calibration_games == 0 || games >= params.calibration_games {
-            params.base_k
-        } else {
-            f64::from(games).mul_add(params.k_calibration_slope, params.initial_k)
-        };
+    #[inline]
+    fn k_factor(&self, stats: &PlayerStats) -> f64 {
+        self.calibration_k(stats.games())
+            .max(self.momentum_k(stats.momentum()))
+    }
 
-        let m = stats[i].momentum();
-        let (m_ref, inv_m_ref) = if m >= 0.0 {
-            (params.m_ref_win, params.inv_m_ref_win)
-        } else {
-            (params.m_ref_loss, params.inv_m_ref_loss)
-        };
-        let x = if m_ref > 0.0 {
-            (m.abs() * inv_m_ref).clamp(0.0, 1.0)
-        } else if m_ref >= 0.0 {
-            (m.abs() / m_ref).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let t = x * x;
-        let momentum_k = t.mul_add(params.k_momentum_delta, params.base_k);
+    #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
+    fn expected_scores(&self, stats: [&PlayerStats; T]) -> [f64; T] {
+        let max_elo = stats
+            .iter()
+            .map(|stats| stats.elo())
+            .fold(f64::NEG_INFINITY, f64::max);
 
-        let k = calibration_k.max(momentum_k);
-        let expected = if use_even {
-            params.p_even
+        let gamma: [f64; T] = array::from_fn(|i| {
+            let diff = stats[i].elo() - max_elo;
+            if diff >= 0.0 {
+                1.0
+            } else {
+                (diff * self.inv_scale_ln10).exp()
+            }
+        });
+
+        let total_gamma: f64 = gamma.iter().sum();
+        if total_gamma > 0.0 {
+            let inv_total_gamma = 1.0 / total_gamma;
+            array::from_fn(|i| gamma[i] * inv_total_gamma)
         } else {
-            gamma[i] * inv_total_gamma
-        };
-        let elo_loss = k * expected;
-        let elo_win = k - elo_loss;
-        MatchPlayer::new(players[i], stats[i].clone(), expected, elo_win, elo_loss)
-    })
+            [self.p_even; T]
+        }
+    }
+
+    #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
+    pub(crate) fn build_match_players(
+        &self,
+        players: [PlayerId; T],
+        stats: [&PlayerStats; T],
+    ) -> [MatchPlayer; T] {
+        let expected = self.expected_scores(stats);
+        array::from_fn(|i| {
+            let k = self.k_factor(stats[i]);
+            let exp = expected[i];
+            let elo_loss = k * exp;
+            let elo_win = k - elo_loss;
+            MatchPlayer::new(players[i], stats[i].clone(), exp, elo_win, elo_loss)
+        })
+    }
 }
 
 impl Tournament {
@@ -146,17 +169,13 @@ impl Tournament {
         params: &MatchCalcParams<T>,
     ) -> [MatchPlayer; T] {
         let stats: [&PlayerStats; T] = array::from_fn(|i| self.get_player_or_default_stats(players[i]));
-        create_match_players_from_stats(players, stats, params)
+        params.build_match_players(players, stats)
     }
 
     #[must_use]
     pub(crate) fn create_match_from_registered(&self, players: [RegisteredPlayer<'_>; POD_SIZE]) -> Matchup {
         let params = MatchCalcParams::new(self.game_config());
-        Matchup(create_match_players_from_stats(
-            players.map(|p| p.id()),
-            players.map(|p| p.stats()),
-            &params,
-        ))
+        Matchup(params.build_match_players(players.map(|p| p.id()), players.map(|p| p.stats())))
     }
 
     pub fn create_match(&self, ids: [PlayerId; 4]) -> Result<Matchup, TournamentError> {

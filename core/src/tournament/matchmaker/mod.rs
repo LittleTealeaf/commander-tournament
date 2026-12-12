@@ -1,5 +1,6 @@
 mod create_match;
 mod next_player;
+mod pool;
 mod reorder;
 
 use crate::{

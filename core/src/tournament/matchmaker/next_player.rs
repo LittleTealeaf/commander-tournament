@@ -1,8 +1,7 @@
 use crate::{
     game::next_mode::NextPlayerMode,
     player::{LazyRegisteredPlayer, PlayerId},
-    tournament::Tournament,
-    utils::{DeterministicHasher, FastSet},
+    tournament::{Tournament, matchmaker::pool::PlayerIdSet},
 };
 
 pub(super) fn next_player<'a>(
@@ -67,35 +66,18 @@ fn min_games_filtered<'a>(
     Some((id, games))
 }
 
-const DENSE_POOL_ID_LIMIT: usize = 4096;
-
 fn longest_break_filtered<'a>(
     tourn: &'a Tournament,
     player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
     let max_id = tourn.players().keys().next_back().map_or(0, |id| id.0 as usize);
-    if max_id < DENSE_POOL_ID_LIMIT {
-        let mut present = vec![false; max_id + 1];
-        let mut remaining = 0_usize;
-        for player in tourn.lazy_registered_players() {
-            if is_eligible(player, player_filter)
-                && let Some(slot) = present.get_mut(player.id().0 as usize)
-                && !*slot
-            {
-                *slot = true;
-                remaining += 1;
-            }
+    let mut pool = PlayerIdSet::new(max_id, tourn.players().len());
+    for player in tourn.lazy_registered_players() {
+        if is_eligible(player, player_filter) {
+            pool.insert(player.id());
         }
-        longest_break_dense(tourn, &mut present, remaining)
-    } else {
-        let mut pool = FastSet::with_capacity_and_hasher(tourn.players().len(), DeterministicHasher);
-        for player in tourn.lazy_registered_players() {
-            if is_eligible(player, player_filter) {
-                pool.insert(player.id());
-            }
-        }
-        longest_break_set(tourn, pool)
     }
+    longest_break(tourn, pool)
 }
 
 fn matches_pool_filter<'a>(
@@ -143,94 +125,34 @@ fn longest_break_from_pool<'a>(
     }
 
     let max_id = pool.iter().map(|id| id.0 as usize).max().unwrap_or(0);
-    if max_id < DENSE_POOL_ID_LIMIT {
-        let mut present = vec![false; max_id + 1];
-        let mut remaining = 0_usize;
-        if let Some(filter) = player_filter {
-            for &id in pool {
-                if matches_pool_filter(tourn, id, filter)
-                    && let Some(slot) = present.get_mut(id.0 as usize)
-                    && !*slot
-                {
-                    *slot = true;
-                    remaining += 1;
-                }
-            }
-        } else {
-            for &id in pool {
-                if let Some(slot) = present.get_mut(id.0 as usize)
-                    && !*slot
-                {
-                    *slot = true;
-                    remaining += 1;
-                }
-            }
-        }
-        longest_break_dense(tourn, &mut present, remaining)
-    } else {
-        let mut set = FastSet::with_capacity_and_hasher(pool.len(), DeterministicHasher);
-        if let Some(filter) = player_filter {
-            for &id in pool {
-                if matches_pool_filter(tourn, id, filter) {
-                    set.insert(id);
-                }
-            }
-        } else {
-            set.extend(pool.iter().copied());
-        }
-        longest_break_set(tourn, set)
-    }
-}
-
-fn first_present(present: &[bool]) -> Option<PlayerId> {
-    present
-        .iter()
-        .position(|&b| b)
-        .and_then(|i| u32::try_from(i).ok())
-        .map(PlayerId)
-}
-
-fn longest_break_dense(tourn: &Tournament, present: &mut [bool], mut remaining: usize) -> Option<PlayerId> {
-    if remaining <= 1 {
-        return first_present(present);
-    }
-
-    for game in tourn.games().iter().rev() {
-        for player in game.players() {
-            if let Some(slot) = present.get_mut(player.id().0 as usize)
-                && *slot
-            {
-                *slot = false;
-                remaining -= 1;
-                if remaining <= 1 {
-                    return first_present(present);
-                }
-            }
+    let mut set = PlayerIdSet::new(max_id, pool.len());
+    for &id in pool {
+        if player_filter.is_none_or(|filter| matches_pool_filter(tourn, id, filter)) {
+            set.insert(id);
         }
     }
-
-    first_present(present)
+    longest_break(tourn, set)
 }
 
-fn longest_break_set(tourn: &Tournament, mut pool: FastSet<PlayerId>) -> Option<PlayerId> {
+fn longest_break(tourn: &Tournament, mut pool: PlayerIdSet) -> Option<PlayerId> {
     if pool.len() <= 1 {
-        return pool.into_iter().next();
+        return pool.min_remaining();
     }
 
     for game in tourn.games().iter().rev() {
         for player in game.players() {
-            if pool.remove(&player.id()) && pool.len() <= 1 {
-                return pool.into_iter().next();
+            if pool.remove(player.id()) && pool.len() <= 1 {
+                return pool.min_remaining();
             }
         }
     }
 
-    pool.into_iter().min()
+    pool.min_remaining()
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::game::entry::GameEntry;
+    use crate::{game::entry::GameEntry, tournament::matchmaker::pool::DENSE_ID_LIMIT};
 
     use super::*;
 
@@ -276,7 +198,7 @@ mod tests {
         let entry = GameEntry::new([a, b, c, d], a).unwrap();
         tourn.record_entry(entry).unwrap();
 
-        let base = u32::try_from(DENSE_POOL_ID_LIMIT).unwrap();
+        let base = u32::try_from(DENSE_ID_LIMIT).unwrap();
         let high_a = PlayerId(base + 10);
         let high_b = PlayerId(base + 20);
         let pool = [a, b, high_b, high_a];

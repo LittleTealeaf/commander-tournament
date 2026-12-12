@@ -5,87 +5,14 @@ use crate::{
     error::TournamentError,
     game::{POD_SIZE, matchup::Matchup, record::GameRecord},
     player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer},
-    tournament::{Tournament, matchmaker::reorder::reorder_players},
-    utils::{DeterministicHasher, FastMap},
+    tournament::{
+        Tournament,
+        matchmaker::{
+            pool::{Candidate, CandidatePool},
+            reorder::reorder_players,
+        },
+    },
 };
-
-const DENSE_POOL_ID_LIMIT: usize = 4096;
-
-#[derive(Debug, Clone, Copy)]
-struct Candidate<'a> {
-    played: u32,
-    elo: f64,
-    is_unranked: bool,
-    is_precon: bool,
-    entry: RegisteredPlayer<'a>,
-}
-
-enum PoolIndex {
-    Dense(Vec<u32>),
-    Sparse(FastMap<PlayerId, usize>),
-}
-
-impl PoolIndex {
-    fn new(candidates: &[Candidate<'_>]) -> Self {
-        let max_id = candidates
-            .iter()
-            .map(|c| c.entry.id().0 as usize)
-            .max()
-            .unwrap_or(0);
-        if max_id < DENSE_POOL_ID_LIMIT {
-            let mut indices = vec![u32::MAX; max_id + 1];
-            for (idx, c) in candidates.iter().enumerate() {
-                if let Some(slot) = indices.get_mut(c.entry.id().0 as usize)
-                    && let Ok(idx_u32) = u32::try_from(idx)
-                {
-                    *slot = idx_u32;
-                }
-            }
-            Self::Dense(indices)
-        } else {
-            let mut map = FastMap::with_capacity_and_hasher(candidates.len(), DeterministicHasher);
-            for (idx, c) in candidates.iter().enumerate() {
-                map.insert(c.entry.id(), idx);
-            }
-            Self::Sparse(map)
-        }
-    }
-
-    #[inline]
-    fn get(&self, id: PlayerId) -> Option<usize> {
-        match self {
-            Self::Dense(indices) => indices
-                .get(id.0 as usize)
-                .copied()
-                .filter(|&idx| idx != u32::MAX)
-                .map(|idx| idx as usize),
-            Self::Sparse(map) => map.get(&id).copied(),
-        }
-    }
-
-    #[inline]
-    fn swap_remove(&mut self, removed_id: PlayerId, swapped_into: Option<(PlayerId, usize)>) {
-        match self {
-            Self::Dense(indices) => {
-                if let Some(slot) = indices.get_mut(removed_id.0 as usize) {
-                    *slot = u32::MAX;
-                }
-                if let Some((moved_id, new_idx)) = swapped_into
-                    && let Some(slot) = indices.get_mut(moved_id.0 as usize)
-                    && let Ok(idx_u32) = u32::try_from(new_idx)
-                {
-                    *slot = idx_u32;
-                }
-            }
-            Self::Sparse(map) => {
-                map.remove(&removed_id);
-                if let Some((moved_id, new_idx)) = swapped_into {
-                    map.insert(moved_id, new_idx);
-                }
-            }
-        }
-    }
-}
 
 pub(super) fn create_match<'a>(
     tourn: &'a Tournament,
@@ -97,13 +24,13 @@ pub(super) fn create_match<'a>(
     const U32_POD_SIZE: u32 = POD_SIZE as u32;
 
     let player = tourn.require_registered_player(id)?;
-    let mut candidates = build_candidates(tourn, &player, config, player_filter);
+    let candidates = build_candidates(tourn, &player, config, player_filter);
     if candidates.len() < POD_SIZE - 1 {
         return Err(TournamentError::NotEnoughPlayers);
     }
 
-    let mut pool_index = PoolIndex::new(&candidates);
-    record_played_games(tourn.games(), &mut candidates, &pool_index, player.id());
+    let mut pool = CandidatePool::from_candidates(candidates);
+    record_played_games(tourn.games(), &mut pool, player.id());
 
     let mut elo_sum = player.stats().elo();
     let mut count = 1u32;
@@ -118,22 +45,18 @@ pub(super) fn create_match<'a>(
         let avg_elo = elo_sum / f64::from(count);
 
         let best_idx = next_candidate_idx(
-            &candidates,
+            pool.as_slice(),
             avg_elo,
             count_unranked >= max_unranked,
             count_precon >= config.max_precon,
             config.repeat_penalty,
         )?;
 
-        let chosen = candidates.swap_remove(best_idx);
+        let chosen = pool.swap_remove(best_idx);
         *slot = chosen.entry;
 
         if count + 1 < U32_POD_SIZE {
-            pool_index.swap_remove(
-                chosen.entry.id(),
-                candidates.get(best_idx).map(|c| (c.entry.id(), best_idx)),
-            );
-            record_played_games(tourn.games(), &mut candidates, &pool_index, chosen.entry.id());
+            record_played_games(tourn.games(), &mut pool, chosen.entry.id());
             elo_sum += chosen.elo;
             count += 1;
             count_precon += usize::from(chosen.is_precon);
@@ -170,22 +93,12 @@ fn build_candidates<'a>(
             continue;
         }
 
-        let entry = RegisteredPlayer::from(lazy);
-        let stats = entry.stats();
-        let cand_elo = stats.elo();
-        let candidate = Candidate {
-            played: 0,
-            elo: cand_elo,
-            is_unranked: stats.is_unranked(),
-            is_precon: entry.info().is_precon(),
-            entry,
-        };
-
-        let diff = (cand_elo - elo).abs();
+        let candidate = Candidate::new(RegisteredPlayer::from(lazy));
+        let diff = (candidate.elo - elo).abs();
         if diff <= config.elo_range {
             candidates.push(candidate);
         } else if candidates.len() < config.min_pool_size {
-            outliers.push(((NotNan::new(diff).ok(), entry.id()), candidate));
+            outliers.push(((NotNan::new(diff).ok(), candidate.entry.id()), candidate));
         }
     }
 
@@ -231,12 +144,7 @@ fn next_candidate_idx(
         .ok_or(TournamentError::NotEnoughPlayers)
 }
 
-fn record_played_games(
-    games: &[GameRecord],
-    candidates: &mut [Candidate<'_>],
-    pool_index: &PoolIndex,
-    picked: PlayerId,
-) {
+fn record_played_games(games: &[GameRecord], pool: &mut CandidatePool<'_>, picked: PlayerId) {
     for game in games {
         let players = game.players();
         let occurrences = players.iter().filter(|p| p.id() == picked).count();
@@ -250,8 +158,7 @@ fn record_played_games(
         for player in players {
             let id = player.id();
             if id != picked
-                && let Some(idx) = pool_index.get(id)
-                && let Some(cand) = candidates.get_mut(idx)
+                && let Some(cand) = pool.get_mut(id)
             {
                 cand.played += occurrences;
             }
@@ -322,50 +229,6 @@ mod tests {
         assert!(
             !ids.contains(&id_b),
             "2-repeat player b should be excluded when 3 lower-penalty players exist"
-        );
-    }
-
-    #[test]
-    fn pool_index_dense_and_sparse_swap_remove() {
-        let mut tourn = Tournament::new();
-        let [id_a, id_b, id_c] = tourn.register_debug_players().unwrap();
-        let make_cand = |id: PlayerId| Candidate {
-            played: 0,
-            elo: 1500.0,
-            is_unranked: true,
-            is_precon: false,
-            entry: RegisteredPlayer::new(id, tourn.get_player_info(&id_a).unwrap(), tourn.default_stats()),
-        };
-
-        let mut cands = vec![make_cand(id_a), make_cand(id_b), make_cand(id_c)];
-        let mut dense = PoolIndex::new(&cands);
-        assert!(
-            matches!(dense, PoolIndex::Dense(_)),
-            "small IDs should use dense index"
-        );
-        assert_eq!(dense.get(id_b), Some(1), "dense lookup before removal");
-        cands.swap_remove(0);
-        dense.swap_remove(id_a, cands.first().map(|c| (c.entry.id(), 0)));
-        assert_eq!(dense.get(id_a), None, "removed ID should return None");
-        assert_eq!(dense.get(id_c), Some(0), "swapped ID should move to index 0");
-
-        let base = u32::try_from(DENSE_POOL_ID_LIMIT).unwrap();
-        let high_a = PlayerId(base + 1);
-        let high_b = PlayerId(base + 2);
-        let mut sparse_cands = vec![make_cand(high_a), make_cand(high_b)];
-        let mut sparse = PoolIndex::new(&sparse_cands);
-        assert!(
-            matches!(sparse, PoolIndex::Sparse(_)),
-            "high IDs should use sparse index"
-        );
-        assert_eq!(sparse.get(high_b), Some(1), "sparse lookup before removal");
-        sparse_cands.swap_remove(0);
-        sparse.swap_remove(high_a, sparse_cands.first().map(|c| (c.entry.id(), 0)));
-        assert_eq!(sparse.get(high_a), None, "removed sparse ID should return None");
-        assert_eq!(
-            sparse.get(high_b),
-            Some(0),
-            "swapped sparse ID should move to index 0"
         );
     }
 }
