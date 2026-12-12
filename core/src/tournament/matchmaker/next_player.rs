@@ -2,21 +2,33 @@ use crate::{
     game::next_mode::NextPlayerMode,
     player::{LazyRegisteredPlayer, PlayerId},
     tournament::Tournament,
-    utils::FastSet,
+    utils::{FastSet, Filter},
 };
 
-pub(super) fn next_player<'a>(
-    tourn: &'a Tournament,
-    mode: NextPlayerMode,
-    player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
-) -> Option<PlayerId> {
-    let filtered = tourn.lazy_registered_players().filter_map(|player| {
+pub(super) fn next_player<'a, F>(tourn: &'a Tournament, mode: NextPlayerMode, filter: &F) -> Option<PlayerId>
+where
+    F: Filter<LazyRegisteredPlayer<'a>>,
+{
+    let filtered = tourn.lazy_registered_players().filter_map(move |player| {
         let id = player.id();
-        is_eligible(player, player_filter).then_some(id)
+        (!player.info().is_archived() && !player.info().is_precon() && filter.matches(player)).then_some(id)
     });
 
     select_next(tourn, mode, filtered.collect())
 }
+//
+// pub(super) fn next_player<'a>(
+//     tourn: &'a Tournament,
+//     mode: NextPlayerMode,
+//     player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
+// ) -> Option<PlayerId> {
+//     let filtered = tourn.lazy_registered_players().filter_map(|player| {
+//         let id = player.id();
+//         is_eligible(player, player_filter).then_some(id)
+//     });
+//
+//     select_next(tourn, mode, filtered.collect())
+// }
 
 pub(super) fn next_from_pool<'a>(
     tourn: &'a Tournament,
@@ -39,7 +51,7 @@ pub(super) fn next_from_pool<'a>(
 fn select_next(tourn: &Tournament, mode: NextPlayerMode, candidates: FastSet<PlayerId>) -> Option<PlayerId> {
     match mode {
         NextPlayerMode::Default => {
-            if let Some((games, id)) = min_games(tourn, candidates.iter().copied())
+            if let Some((games, id)) = min_games(tourn, &candidates)
                 && games < tourn.game_config().calibration_games
             {
                 Some(id)
@@ -48,7 +60,7 @@ fn select_next(tourn: &Tournament, mode: NextPlayerMode, candidates: FastSet<Pla
             }
         }
         NextPlayerMode::LongestBreak => longest_break_set(tourn, candidates),
-        NextPlayerMode::LeastGames => min_games(tourn, candidates).map(|(_, id)| id),
+        NextPlayerMode::LeastGames => min_games(tourn, &candidates).map(|(_, id)| id),
     }
 }
 
@@ -61,12 +73,10 @@ fn is_eligible<'a>(
         && player_filter.is_none_or(|filter| filter(player))
 }
 
-fn min_games<I>(tourn: &Tournament, iter: I) -> Option<(u32, PlayerId)>
-where
-    I: IntoIterator<Item = PlayerId>,
-{
-    iter.into_iter()
-        .map(|id| {
+fn min_games(tourn: &Tournament, candidates: &FastSet<PlayerId>) -> Option<(u32, PlayerId)> {
+    candidates
+        .iter()
+        .map(|&id| {
             let stats = tourn.get_player_or_default_stats(id);
             (stats.games(), id)
         })
