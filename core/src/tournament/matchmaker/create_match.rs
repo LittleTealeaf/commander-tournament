@@ -81,15 +81,16 @@ fn build_candidates<'a>(
     let mut candidates = FastMap::with_capacity_and_hasher(config.min_pool_size, DeterministicHasher);
     let mut outliers = Vec::new();
 
-    for lazy in tourn.lazy_registered_players() {
-        if lazy.id() == target_id
-            || lazy.info().is_archived()
-            || !player_filter.is_none_or(|filter| filter(lazy))
-        {
-            continue;
-        }
+    let valid_players = tourn
+        .lazy_registered_players()
+        .filter(|player| {
+            player.id() != target_id
+                && !player.info().is_archived()
+                && player_filter.is_none_or(|filter| filter(*player))
+        })
+        .map(RegisteredPlayer::from);
 
-        let entry = RegisteredPlayer::from(lazy);
+    for entry in valid_players {
         if (entry.stats().elo() - elo).abs() <= config.elo_range {
             candidates.insert(entry.id(), Candidate { played: 0, entry });
         } else if candidates.len() < config.min_pool_size {
