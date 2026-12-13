@@ -254,6 +254,12 @@ jobs:
           cargo check -p commander_tournament --no-default-features --features serde_json
           cargo check -p commander_tournament --no-default-features --features serde_toml
           cargo check -p commander_tournament --all-features --all-targets
+      - name: Check commander_tournament_tui feature combinations
+        run: |
+          cargo check -p commander_tournament_tui --no-default-features
+          cargo check -p commander_tournament_tui --no-default-features --features serde_json
+          cargo check -p commander_tournament_tui --no-default-features --features serde_toml
+          cargo check -p commander_tournament_tui --all-features --all-targets
 
   test:
     name: Test (${{ matrix.os }})
@@ -284,7 +290,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace: [commander_tournament, commander_tournament_core]
+        workspace: [commander_tournament, commander_tournament_core, commander_tournament_tui]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -312,6 +318,7 @@ jobs:
         with:
           cargo-args: |
             --release -p commander_tournament
+            --release -p commander_tournament_tui
             --release -p commander_tournament_core --examples
           target-label: linux-x86_64
 

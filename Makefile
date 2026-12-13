@@ -1,7 +1,8 @@
-.PHONY: dev dev-trace dev-all run check clippy test fmt fixture fixture-check help
+.PHONY: dev dev-trace dev-all run tui tui-dev check clippy test fmt fixture fixture-check help
 
 DEV_LOG := commander_tournament=debug,commander_tournament_core=debug
 TRACE_LOG := commander_tournament=trace,commander_tournament_core=trace
+TUI_DEV_LOG := commander_tournament_tui=debug,commander_tournament_core=debug
 
 dev: ## Run the app with debug logging for workspace crates
 	RUST_LOG=$(DEV_LOG) cargo run
@@ -14,6 +15,12 @@ dev-all: ## Run the app with debug logging for all crates (including dependencie
 
 run: ## Run the app without extra RUST_LOG overrides
 	cargo run
+
+tui: ## Run the TUI application
+	cargo run -p commander_tournament_tui
+
+tui-dev: ## Run the TUI application with debug logging to tui.log
+	COMMANDER_TUI_LOG=tui.log RUST_LOG=$(TUI_DEV_LOG) cargo run -p commander_tournament_tui
 
 check: ## Check all workspace targets
 	cargo check --workspace --all-targets

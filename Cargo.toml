@@ -1,6 +1,6 @@
 
 [workspace]
-members = ["core", "app"]
+members = ["core", "app", "tui"]
 default-members = ["app"]
 resolver = "2"
 
