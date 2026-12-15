@@ -8,153 +8,91 @@ use crate::{
     tournament::Tournament,
 };
 
-/// Precomputed reference momentum bound and its reciprocal.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct MomentumRef {
-    value: f64,
-    inv: f64,
+pub(super) struct MatchParams<const T: usize> {
+    m_ref_win: f64,
+    m_ref_loss: f64,
+    exp_scale: f64,
 }
 
-impl MomentumRef {
-    #[inline]
-    const fn new(value: f64) -> Self {
-        let inv = if value > 0.0 { 1.0 / value } else { 0.0 };
-        Self { value, inv }
-    }
-
-    /// Normalizes `|momentum|` into `[0.0, 1.0]` relative to this reference bound.
-    ///
-    /// Uses multiplication by the precomputed reciprocal when `value > 0.0`, and preserves
-    /// `0.0 / 0.0 = NaN` (which `f64::max` ignores in `k_factor`) and `>0 / 0.0 = inf -> 1.0`
-    /// when `value == 0.0` (e.g. when `momentum_alpha == 0.0`).
-    #[inline]
-    fn normalize(self, abs_momentum: f64) -> f64 {
-        if self.value > 0.0 {
-            (abs_momentum * self.inv).clamp(0.0, 1.0)
-        } else if self.value >= 0.0 {
-            (abs_momentum / self.value).clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    }
-}
-
-/// Precomputed constants derived from [`GameConfig`] for building matches of size `T`.
-///
-/// Cached on [`Tournament`] (and refreshed when [`GameConfig`] changes) so per-match
-/// calculation avoids repeating `powi` calls and divisions.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MatchCalcParams<const T: usize> {
-    base_k: f64,
-    initial_k: f64,
-    calibration_games: u32,
-    k_calibration_slope: f64,
-    k_momentum_delta: f64,
-    p_even: f64,
-    m_ref_win: MomentumRef,
-    m_ref_loss: MomentumRef,
-    inv_scale_ln10: f64,
-}
-
-impl<const T: usize> MatchCalcParams<T> {
-    /// Precomputes match calculation parameters for a pod of `T` players from `config`.
+impl<const T: usize> MatchParams<T> {
     #[must_use]
     #[allow(clippy::cast_precision_loss, reason = "Generic Type to f64")]
-    pub fn new(config: &GameConfig) -> Self {
+    pub(super) fn new(config: &GameConfig) -> Self {
         let alpha = config.momentum_alpha.clamp(0.0, 1.0);
         let p_even = 1.0 / T as f64;
         let decay = 1.0 - alpha;
 
-        let m_ref_win = MomentumRef::new((1.0 - p_even) * (1.0 - decay.powi(config.momentum_wins)));
-        let m_ref_loss = MomentumRef::new(p_even * (1.0 - decay.powi(config.momentum_losses)));
-
-        let k_calibration_slope = if config.calibration_games > 0 {
-            -(config.initial_k - config.base_k) / f64::from(config.calibration_games)
-        } else {
-            0.0
-        };
-
         Self {
-            base_k: config.base_k,
-            initial_k: config.initial_k,
-            calibration_games: config.calibration_games,
-            k_calibration_slope,
-            k_momentum_delta: config.momentum_k - config.base_k,
-            p_even,
-            m_ref_win,
-            m_ref_loss,
-            inv_scale_ln10: LN_10 / config.logistic_scale,
+            m_ref_win: (1.0 - p_even) * (1.0 - decay.powi(config.momentum_wins)),
+            m_ref_loss: p_even * (1.0 - decay.powi(config.momentum_losses)),
+            exp_scale: LN_10 / config.logistic_scale,
         }
     }
 
-    /// Linearly decays K from `initial_k` to `base_k` over `calibration_games`.
-    #[inline]
-    fn calibration_k(&self, games: u32) -> f64 {
-        if self.calibration_games == 0 || games >= self.calibration_games {
-            self.base_k
+    fn calibration_k(config: &GameConfig, games: u32) -> f64 {
+        if config.calibration_games == 0 || games >= config.calibration_games {
+            config.base_k
         } else {
-            f64::from(games).mul_add(self.k_calibration_slope, self.initial_k)
+            let progress = f64::from(games) / f64::from(config.calibration_games);
+            progress.mul_add(-(config.initial_k - config.base_k), config.initial_k)
         }
     }
 
-    /// Scales K quadratically toward `momentum_k` as `|momentum|` approaches its reference bound.
-    #[inline]
-    fn momentum_k(&self, momentum: f64) -> f64 {
+    fn momentum_k(&self, config: &GameConfig, momentum: f64) -> f64 {
         let m_ref = if momentum >= 0.0 {
             self.m_ref_win
         } else {
             self.m_ref_loss
         };
-        let x = m_ref.normalize(momentum.abs());
-        (x * x).mul_add(self.k_momentum_delta, self.base_k)
+        let x = if m_ref >= 0.0 {
+            (momentum.abs() / m_ref).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let t = x * x;
+        t.mul_add(config.momentum_k - config.base_k, config.base_k)
     }
 
-    #[inline]
-    fn k_factor(&self, stats: &PlayerStats) -> f64 {
-        self.calibration_k(stats.games())
-            .max(self.momentum_k(stats.momentum()))
+    fn k_factor(&self, config: &GameConfig, stats: &PlayerStats) -> f64 {
+        Self::calibration_k(config, stats.games()).max(self.momentum_k(config, stats.momentum()))
     }
 
-    /// Computes normalized logistic expected win probabilities for the pod.
-    ///
-    /// Uses `10^(diff / scale) = exp(diff * (ln(10) / scale))` relative to `max_elo` for
-    /// numerical stability, skipping `exp` for any player at `max_elo` (`diff == 0.0` -> `1.0`)
-    /// and multiplying by `1.0 / total_gamma` once instead of dividing `T` times.
-    #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
+    #[allow(clippy::cast_precision_loss, reason = "Generic Type to f64")]
     fn expected_scores(&self, stats: [&PlayerStats; T]) -> [f64; T] {
         let max_elo = stats
             .iter()
             .map(|stats| stats.elo())
             .fold(f64::NEG_INFINITY, f64::max);
 
-        let gamma: [f64; T] = array::from_fn(|i| {
-            let diff = stats[i].elo() - max_elo;
+        // 10^(diff / scale) == exp(diff * ln(10) / scale)
+        let gamma: [f64; T] = stats.map(|s| {
+            let diff = s.elo() - max_elo;
             if diff >= 0.0 {
                 1.0
             } else {
-                (diff * self.inv_scale_ln10).exp()
+                (diff * self.exp_scale).exp()
             }
         });
 
         let total_gamma: f64 = gamma.iter().sum();
         if total_gamma > 0.0 {
-            let inv_total_gamma = 1.0 / total_gamma;
-            array::from_fn(|i| gamma[i] * inv_total_gamma)
+            gamma.map(|g| g / total_gamma)
         } else {
-            [self.p_even; T]
+            [1.0 / T as f64; T]
         }
     }
 
-    /// Builds [`MatchPlayer`] entries from pre-resolved IDs and stats references.
     #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
-    pub(crate) fn build_match_players(
+    pub(super) fn build_match_players(
         &self,
+        config: &GameConfig,
         players: [PlayerId; T],
         stats: [&PlayerStats; T],
     ) -> [MatchPlayer; T] {
         let expected = self.expected_scores(stats);
         array::from_fn(|i| {
-            let k = self.k_factor(stats[i]);
+            let k = self.k_factor(config, stats[i]);
             let exp = expected[i];
             let elo_loss = k * exp;
             let elo_win = k - elo_loss;
@@ -174,22 +112,22 @@ impl Tournament {
     }
 
     #[must_use]
-    #[allow(clippy::indexing_slicing, reason = "Static T-constant range")]
     pub(crate) fn create_match_players<const T: usize>(&self, players: [PlayerId; T]) -> [MatchPlayer; T] {
-        let params = MatchCalcParams::<T>::new(self.game_config());
-        let stats: [&PlayerStats; T] = array::from_fn(|i| self.get_player_or_default_stats(players[i]));
-        params.build_match_players(players, stats)
+        let config = self.game_config();
+        let params = MatchParams::<T>::new(config);
+        let stats = players.map(|id| self.get_player_or_default_stats(id));
+        params.build_match_players(config, players, stats)
     }
 
     #[must_use]
     pub(crate) fn create_match_from_registered(&self, players: [RegisteredPlayer<'_>; POD_SIZE]) -> Matchup {
-        Matchup(
-            self.match_calc_params
-                .build_match_players(players.map(|p| p.id()), players.map(|p| p.stats())),
-        )
+        Matchup(self.match_params.build_match_players(
+            self.game_config(),
+            players.map(|p| p.id()),
+            players.map(|p| p.stats()),
+        ))
     }
 
-    #[allow(clippy::indexing_slicing, reason = "Static POD_SIZE array")]
     pub fn create_match(&self, ids: [PlayerId; 4]) -> Result<Matchup, TournamentError> {
         // First check registration
         for id in &ids {
@@ -198,8 +136,12 @@ impl Tournament {
             }
         }
 
-        let stats: [&PlayerStats; POD_SIZE] = array::from_fn(|i| self.get_player_or_default_stats(ids[i]));
-        Ok(Matchup(self.match_calc_params.build_match_players(ids, stats)))
+        let stats = ids.map(|id| self.get_player_or_default_stats(id));
+        Ok(Matchup(self.match_params.build_match_players(
+            self.game_config(),
+            ids,
+            stats,
+        )))
     }
 
     pub fn record_entry(&mut self, entry: GameEntry) -> Result<(), TournamentError> {
@@ -289,11 +231,10 @@ mod tests {
 
     #[test]
     #[allow(clippy::indexing_slicing, reason = "tests")]
-    fn expected_scores_match_reference_powf_formula() {
+    fn expected_scores_match_powf_formula() {
         let mut tourn = Tournament::new();
         let [a, b, c, d] = tourn.register_debug_players().unwrap();
 
-        // Record varied games so all 4 players have distinct Elos.
         tourn
             .record_entry(GameEntry::new([a, b, c, d], a).unwrap())
             .unwrap();
@@ -312,66 +253,73 @@ mod tests {
         let sum: f64 = gammas.iter().sum();
 
         for (idx, player) in matchup.players().iter().enumerate() {
-            let expected_ref = gammas[idx] / sum;
-            assert_relative_eq!(*player.expected(), expected_ref, epsilon = 1e-12);
+            assert_relative_eq!(*player.expected(), gammas[idx] / sum, epsilon = 1e-12);
         }
     }
 
     #[test]
-    fn calibration_and_momentum_k_behavior() {
+    fn calibration_k_linearly_decays() {
         let config = GameConfig {
             initial_k: 24.0,
             base_k: 12.0,
             calibration_games: 4,
+            ..Default::default()
+        };
+
+        assert_relative_eq!(MatchParams::<4>::calibration_k(&config, 0), 24.0);
+        assert_relative_eq!(MatchParams::<4>::calibration_k(&config, 2), 18.0);
+        assert_relative_eq!(MatchParams::<4>::calibration_k(&config, 4), 12.0);
+        assert_relative_eq!(MatchParams::<4>::calibration_k(&config, 10), 12.0);
+
+        let no_cal = GameConfig {
+            calibration_games: 0,
+            ..config
+        };
+        assert_relative_eq!(MatchParams::<4>::calibration_k(&no_cal, 0), 12.0);
+    }
+
+    #[test]
+    fn momentum_k_scales_and_handles_zero_alpha() {
+        let config = GameConfig {
+            base_k: 12.0,
+            calibration_games: 0,
             momentum_alpha: 0.25,
             momentum_k: 20.0,
             momentum_wins: 4,
             momentum_losses: 7,
             ..Default::default()
         };
-        let params = MatchCalcParams::<4>::new(&config);
+        let params = MatchParams::<4>::new(&config);
 
-        assert_relative_eq!(params.calibration_k(0), 24.0, epsilon = 1e-12);
-        assert_relative_eq!(params.calibration_k(2), 18.0, epsilon = 1e-12);
-        assert_relative_eq!(params.calibration_k(4), 12.0, epsilon = 1e-12);
-        assert_relative_eq!(params.calibration_k(10), 12.0, epsilon = 1e-12);
+        assert_relative_eq!(params.momentum_k(&config, 0.0), 12.0);
+        assert_relative_eq!(params.momentum_k(&config, 1.0), 20.0);
 
-        let no_cal = MatchCalcParams::<4>::new(&GameConfig {
-            calibration_games: 0,
-            ..config
-        });
-        assert_relative_eq!(no_cal.calibration_k(0), 12.0, epsilon = 1e-12);
-
-        // Positive momentum above m_ref_win clamps to momentum_k.
-        assert_relative_eq!(params.momentum_k(0.0), 12.0, epsilon = 1e-12);
-        assert_relative_eq!(params.momentum_k(1.0), 20.0, epsilon = 1e-12);
-
-        // Zero momentum_alpha sets m_ref == 0.0 without producing NaN K-factors.
-        let zero_alpha = MatchCalcParams::<4>::new(&GameConfig {
+        let zero_alpha_config = GameConfig {
             momentum_alpha: 0.0,
-            calibration_games: 0,
             ..config
-        });
+        };
+        let zero_alpha = MatchParams::<4>::new(&zero_alpha_config);
         let stats = PlayerStats::new(1500.0);
-        let players = zero_alpha.build_match_players([PlayerId(0); 4], [&stats; 4]);
-        for p in players {
+        for player in zero_alpha.build_match_players(&zero_alpha_config, [PlayerId(0); 4], [&stats; 4]) {
             assert!(
-                p.elo_win().is_finite() && p.elo_loss().is_finite(),
-                "zero momentum_alpha must produce finite Elo deltas"
+                player.elo_win().is_finite() && player.elo_loss().is_finite(),
+                "zero momentum_alpha should still produce finite Elo deltas"
             );
-            assert_relative_eq!(*p.elo_win() + *p.elo_loss(), 12.0, epsilon = 1e-12);
+            assert_relative_eq!(*player.elo_win() + *player.elo_loss(), 12.0);
         }
     }
 
     #[test]
-    fn set_game_config_refreshes_cached_match_calc_params() {
+    fn set_game_config_updates_match_params() {
         let mut tourn = Tournament::new();
         let [a, b, c, d] = tourn.register_debug_players().unwrap();
 
         let initial_match = tourn.create_match([a, b, c, d]).unwrap();
         let [initial_first, ..] = initial_match.players();
-        let initial_k_sum = initial_first.elo_win() + initial_first.elo_loss();
-        assert_relative_eq!(initial_k_sum, tourn.game_config().initial_k, epsilon = 1e-12);
+        assert_relative_eq!(
+            initial_first.elo_win() + initial_first.elo_loss(),
+            tourn.game_config().initial_k
+        );
 
         let mut updated = tourn.game_config().clone();
         updated.initial_k = 40.0;
@@ -381,7 +329,6 @@ mod tests {
 
         let updated_match = tourn.create_match([a, b, c, d]).unwrap();
         let [updated_first, ..] = updated_match.players();
-        let updated_k_sum = updated_first.elo_win() + updated_first.elo_loss();
-        assert_relative_eq!(updated_k_sum, 40.0, epsilon = 1e-12);
+        assert_relative_eq!(updated_first.elo_win() + updated_first.elo_loss(), 40.0);
     }
 }

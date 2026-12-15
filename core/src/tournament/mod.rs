@@ -14,7 +14,7 @@ use crate::{
     error::TournamentError,
     game::{POD_SIZE, entry::GameEntry, record::GameRecord},
     player::{PlayerId, info::PlayerInfo, stats::PlayerStats},
-    tournament::matches::MatchCalcParams,
+    tournament::matches::MatchParams,
     utils::FastMap,
 };
 use backwards_compat::backwards_compat;
@@ -31,7 +31,7 @@ pub struct Tournament {
     games: Vec<GameRecord>,
     #[getset(get = "pub")]
     game_config: GameConfig,
-    match_calc_params: MatchCalcParams<POD_SIZE>,
+    match_params: MatchParams<POD_SIZE>,
     #[getset(get = "pub", set = "pub", set_with = "pub", get_mut = "pub")]
     matchmaker_config: MatchmakerConfig,
 }
@@ -46,7 +46,7 @@ impl Tournament {
     #[must_use]
     pub fn new() -> Self {
         let game_config = GameConfig::default();
-        let match_calc_params = MatchCalcParams::new(&game_config);
+        let match_params = MatchParams::new(&game_config);
         Self {
             stats: FastMap::default(),
             default_stats: PlayerStats::new(game_config.initial_elo),
@@ -54,7 +54,7 @@ impl Tournament {
             player_names: FastMap::default(),
             games: Vec::new(),
             game_config,
-            match_calc_params,
+            match_params,
             matchmaker_config: MatchmakerConfig::default(),
         }
     }
@@ -84,7 +84,7 @@ impl Tournament {
     pub fn into_fresh(&self) -> Result<Self, TournamentError> {
         let mut tourn = Self {
             game_config: self.game_config.clone(),
-            match_calc_params: self.match_calc_params,
+            match_params: self.match_params,
             matchmaker_config: self.matchmaker_config.clone(),
             default_stats: self.default_stats.clone(),
             ..Self::new()
