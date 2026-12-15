@@ -1699,8 +1699,8 @@ dependencies = [
 
 [[package]]
 name = "iced-tea"
-version = "2.0.1"
-source = "git+https://github.com/LittleTealeaf/iced-tea?tag=v2.0.1#4f0b645d7a185c7b1b7c521bd2abea532957051b"
+version = "2.1.0"
+source = "git+https://github.com/LittleTealeaf/iced-tea?tag=v2.1.0#354c8953946de6bd41e62bb41bebedc1bf953358"
 dependencies = [
  "anyhow",
  "iced",
