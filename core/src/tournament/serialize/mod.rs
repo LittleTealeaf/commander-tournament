@@ -10,11 +10,13 @@ use crate::{
     config::{game::GameConfig, matchmaker::MatchmakerConfig},
     error::TournamentError,
     game::{POD_SIZE, entry::GameEntry},
-    player::{PlayerId, info::PlayerInfo},
+    player::{PlayerId, info::PlayerInfo, stats::PlayerStats},
     tournament::{
         Tournament,
+        matches::MatchParams,
         serialize::{v7::V7Tournament, v8::V8Tournament},
     },
+    utils::{DeterministicHasher, FastMap},
 };
 
 #[derive(Debug)]
@@ -60,13 +62,20 @@ impl From<&Tournament> for SerializedTournament {
 impl TryFrom<SerializedTournament> for Tournament {
     type Error = TournamentError;
     fn try_from(value: SerializedTournament) -> Result<Self, Self::Error> {
+        let default_stats = PlayerStats::new(value.game_config.initial_elo);
+        let match_params = MatchParams::new(&value.game_config);
+        let players = BTreeMap::from_iter(value.players);
         let mut tournament = Self {
+            stats: FastMap::with_capacity_and_hasher(players.len(), DeterministicHasher),
+            default_stats,
+            players,
+            player_names: FastMap::default(),
+            games: Vec::with_capacity(value.games.len()),
             game_config: value.game_config,
+            match_params,
             matchmaker_config: value.matchmaker_config,
-            players: BTreeMap::from_iter(value.players),
-            ..Self::default()
         };
-        tournament.reload()?;
+        tournament.update_player_names();
         for game in value.games {
             tournament.record_entry(game)?;
         }

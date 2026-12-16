@@ -1,9 +1,13 @@
+mod player_map;
+
 use core::hash::BuildHasher;
 use core::num::ParseIntError;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use foldhash::fast::FixedState;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+pub(crate) use player_map::{PlayerIdMap, PlayerIdSet};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoFilter;
@@ -139,13 +143,25 @@ where
 mod tests {
     use super::*;
 
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct MapWrapper {
+        #[serde(deserialize_with = "DeserializableMap::deserialize_to_map")]
+        entries: BTreeMap<u32, String>,
+    }
+
+    #[derive(Debug, Serialize)]
+    struct OrderedWrapper {
+        #[serde(serialize_with = "ordered_map")]
+        entries: HashMap<u32, &'static str>,
+    }
+
     #[test]
     #[allow(clippy::indexing_slicing, reason = "tests")]
     fn is_copied() {
         let map = BTreeMap::from([(1, 2), (3, 4), (5, 6)]);
         let values = map.iter_copied();
         for (key, value) in values {
-            assert_eq!(&map[&key], &value, "copied value should match map entry");
+            assert_eq!(&map[&key], &value);
         }
     }
 
@@ -153,9 +169,50 @@ mod tests {
     fn deterministic_hasher_is_consistent() {
         let first = DeterministicHasher.hash_one("commander-tournament");
         let second = DeterministicHasher.hash_one("commander-tournament");
-        assert_eq!(
-            first, second,
-            "deterministic hasher should produce identical hashes"
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn no_filter_matches_all() {
+        let filter = NoFilter;
+        assert!(filter.matches(0), "NoFilter should match any value");
+        assert!(filter.matches(42), "NoFilter should match any value");
+        assert!(
+            Filter::<i32>::as_dyn(&filter).is_none(),
+            "NoFilter should have no dynamic filter"
         );
+    }
+
+    #[test]
+    fn closure_filter() {
+        let filter = |x: i32| x > 10;
+        assert!(!filter.matches(5), "closure filter should reject 5");
+        assert!(filter.matches(20), "closure filter should accept 20");
+        let dyn_fn = filter.as_dyn().unwrap();
+        assert!(!dyn_fn(10), "dyn closure should reject 10");
+        assert!(dyn_fn(11), "dyn closure should accept 11");
+    }
+
+    #[test]
+    fn deserializable_map_integer_and_string_keys() {
+        let parsed: MapWrapper = serde_json::from_str(r#"{"entries":{"2":"two","1":"one"}}"#).unwrap();
+        assert_eq!(
+            parsed.entries,
+            BTreeMap::from([(1, String::from("one")), (2, String::from("two"))])
+        );
+
+        let direct = DeserializableMap::Integer(BTreeMap::from([(10, "ten")]));
+        let converted: BTreeMap<u32, &str> = direct.try_into().unwrap();
+        assert_eq!(converted, BTreeMap::from([(10, "ten")]));
+
+        let err = serde_json::from_str::<MapWrapper>(r#"{"entries":{"not_a_number":"bad"}}"#);
+        assert!(err.is_err(), "non-numeric string key should fail");
+    }
+
+    #[test]
+    fn ordered_map_sorts_keys() {
+        let map = HashMap::from([(3, "c"), (1, "a"), (2, "b")]);
+        let json = serde_json::to_string(&OrderedWrapper { entries: map }).unwrap();
+        assert_eq!(json, r#"{"entries":{"1":"a","2":"b","3":"c"}}"#);
     }
 }

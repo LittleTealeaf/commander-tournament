@@ -2,7 +2,7 @@ use crate::{
     game::next_mode::NextPlayerMode,
     player::{LazyRegisteredPlayer, PlayerId},
     tournament::Tournament,
-    utils::{DeterministicHasher, FastSet},
+    utils::PlayerIdSet,
 };
 
 pub(super) fn next_player<'a>(
@@ -71,13 +71,15 @@ fn longest_break_filtered<'a>(
     tourn: &'a Tournament,
     player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
-    let mut pool = FastSet::with_capacity_and_hasher(tourn.players().len(), DeterministicHasher);
-    for player in tourn.lazy_registered_players() {
-        if is_eligible(player, player_filter) {
-            pool.insert(player.id());
-        }
-    }
-    longest_break_set(tourn, pool)
+    let max_id = tourn.players().keys().next_back().map_or(0, |id| id.0 as usize);
+    let mut pool = PlayerIdSet::new(max_id, tourn.players().len());
+    pool.extend(
+        tourn
+            .lazy_registered_players()
+            .filter(|&player| is_eligible(player, player_filter))
+            .map(|player| player.id()),
+    );
+    longest_break(tourn, pool)
 }
 
 fn matches_pool_filter<'a>(
@@ -115,31 +117,92 @@ fn longest_break_from_pool<'a>(
     pool: &[PlayerId],
     player_filter: Option<&dyn Fn(LazyRegisteredPlayer<'a>) -> bool>,
 ) -> Option<PlayerId> {
-    let mut set = FastSet::with_capacity_and_hasher(pool.len(), DeterministicHasher);
-    if let Some(filter) = player_filter {
-        for &id in pool {
-            if matches_pool_filter(tourn, id, filter) {
-                set.insert(id);
-            }
-        }
-    } else {
-        set.extend(pool.iter().copied());
+    if pool.is_empty() {
+        return None;
     }
-    longest_break_set(tourn, set)
+    if player_filter.is_none()
+        && let &[only] = pool
+    {
+        return Some(only);
+    }
+
+    let max_id = pool.iter().map(|id| id.0 as usize).max().unwrap_or(0);
+    let mut set = PlayerIdSet::new(max_id, pool.len());
+    set.extend(
+        pool.iter()
+            .copied()
+            .filter(|&id| player_filter.is_none_or(|filter| matches_pool_filter(tourn, id, filter))),
+    );
+    longest_break(tourn, set)
 }
 
-fn longest_break_set(tourn: &Tournament, mut pool: FastSet<PlayerId>) -> Option<PlayerId> {
+fn longest_break(tourn: &Tournament, mut pool: PlayerIdSet) -> Option<PlayerId> {
     if pool.len() <= 1 {
-        return pool.into_iter().next();
+        return pool.min();
     }
 
     for game in tourn.games().iter().rev() {
         for player in game.players() {
-            if pool.remove(&player.id()) && pool.len() <= 1 {
-                return pool.into_iter().next();
+            if pool.remove(player.id()) && pool.len() <= 1 {
+                return pool.min();
             }
         }
     }
 
-    pool.into_iter().min()
+    pool.min()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::game::entry::GameEntry;
+
+    use super::*;
+
+    #[test]
+    fn longest_break_empty_and_single_pools() {
+        let mut tourn = Tournament::new();
+        let [a, b, c, d] = tourn.register_debug_players().unwrap();
+
+        assert_eq!(longest_break_from_pool(&tourn, &[], None), None);
+        assert_eq!(longest_break_from_pool(&tourn, &[b], None), Some(b));
+        assert_eq!(longest_break_from_pool(&tourn, &[c, c], None), Some(c));
+
+        tourn
+            .record_entry(GameEntry::new([a, b, c, d], a).unwrap())
+            .unwrap();
+        assert_eq!(longest_break_from_pool(&tourn, &[a, b, c, d], None), Some(d));
+        assert_eq!(longest_break_filtered(&tourn, None), Some(d));
+    }
+
+    #[test]
+    fn longest_break_sparse_high_ids() {
+        let mut tourn = Tournament::new();
+        let [a, b, c, d] = tourn.register_debug_players().unwrap();
+        tourn
+            .record_entry(GameEntry::new([a, b, c, d], a).unwrap())
+            .unwrap();
+
+        let high_a = PlayerId(10_000);
+        let high_b = PlayerId(10_010);
+        assert_eq!(
+            longest_break_from_pool(&tourn, &[a, b, high_b, high_a], None),
+            Some(high_a)
+        );
+    }
+
+    #[test]
+    fn longest_break_respects_filter() {
+        let mut tourn = Tournament::new();
+        let [a, b, c, d] = tourn.register_debug_players().unwrap();
+        tourn
+            .record_entry(GameEntry::new([a, b, c, d], a).unwrap())
+            .unwrap();
+
+        let exclude_d = |player: LazyRegisteredPlayer<'_>| player.id() != d;
+        assert_eq!(longest_break_filtered(&tourn, Some(&exclude_d)), Some(c));
+        assert_eq!(
+            longest_break_from_pool(&tourn, &[a, b, c, d], Some(&exclude_d)),
+            Some(c)
+        );
+    }
 }

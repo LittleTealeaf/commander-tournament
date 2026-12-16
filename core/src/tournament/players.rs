@@ -6,16 +6,18 @@ use crate::{
     game::entry::GameEntry,
     player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer, info::PlayerInfo},
     tournament::Tournament,
-    utils::FastMap,
+    utils::{DeterministicHasher, FastMap},
 };
 
 impl Tournament {
     pub fn update_player_names(&mut self) {
-        self.player_names = self
-            .players
-            .iter()
-            .map(|(id, info)| (info.name().to_owned(), *id))
-            .collect();
+        self.player_names.clear();
+        self.player_names.reserve(self.players.len());
+        self.player_names.extend(
+            self.players
+                .iter()
+                .map(|(id, info)| (info.name().to_owned(), *id)),
+        );
     }
 
     #[must_use]
@@ -214,8 +216,8 @@ impl Tournament {
         let mut map: BTreeMap<PlayerId, PlayerId> = self.players.keys().map(|&id| (id, id)).collect();
         map.insert(other, target);
 
-        let mut records = Vec::new();
-        let mut stats = FastMap::default();
+        let mut records = Vec::with_capacity(self.games.len());
+        let mut stats = FastMap::with_capacity_and_hasher(self.players.len(), DeterministicHasher);
 
         core::mem::swap(&mut records, &mut self.games);
         core::mem::swap(&mut stats, &mut self.stats);
