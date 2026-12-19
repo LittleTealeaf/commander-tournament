@@ -52,6 +52,9 @@ pub struct PlayerInfo {
     #[serde(skip_serializing_if = "is_false", default, rename = "ar", alias = "archived")]
     #[getset(get_copy = "pub", set = "pub", set_with = "pub")]
     is_archived: bool,
+    #[serde(skip_serializing_if = "is_false", default, rename = "fc", alias = "focus")]
+    #[getset(get_copy = "pub", set = "pub", set_with = "pub")]
+    is_focus: bool,
     #[serde(
         skip_serializing_if = "Option::is_none",
         default,
@@ -95,6 +98,7 @@ impl PlayerInfo {
             moxfield_id: None,
             is_precon: false,
             is_archived: false,
+            is_focus: false,
             bracket: None,
             tags: BTreeSet::new(),
         }

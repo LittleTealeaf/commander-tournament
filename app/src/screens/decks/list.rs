@@ -124,6 +124,10 @@ fn matches_filters(state: &DecksState, player: &RegisteredPlayer<'_>, search_low
         return false;
     }
 
+    if state.focus_only && !info.is_focus() {
+        return false;
+    }
+
     match state.bracket_filter {
         BracketFilter::All => {}
         BracketFilter::Unassigned => {
@@ -300,6 +304,11 @@ fn render_toolbar<'a>(
         .style(style::segment_button(exact_match))
         .on_press(DecksMsg::ToggleExactColorMatch);
 
+    let focus_check = checkbox(state.focus_only)
+        .label("Focus only")
+        .text_size(12)
+        .on_toggle(DecksMsg::ToggleFocusOnly);
+
     let precons_check = checkbox(state.precons_only)
         .label("Precons only")
         .text_size(12)
@@ -322,6 +331,7 @@ fn render_toolbar<'a>(
         colorless_btn,
         exact_btn,
         space::horizontal().width(12),
+        focus_check,
         precons_check,
         archived_check,
         space::horizontal(),
@@ -365,6 +375,10 @@ fn render_deck_row(player: RegisteredPlayer<'_>, is_editing: bool) -> iced::Elem
 
     if let Some(bracket) = info.bracket() {
         title_row = title_row.push(pill(bracket.short_label(), bracket_accent(bracket)));
+    }
+
+    if info.is_focus() {
+        title_row = title_row.push(pill("Focus", COLORS.yellow));
     }
 
     if info.is_precon() {
@@ -418,7 +432,20 @@ fn render_deck_row(player: RegisteredPlayer<'_>, is_editing: bool) -> iced::Elem
     .spacing(12)
     .align_y(Vertical::Center);
 
-    let mut action_row = row![].spacing(4).align_y(Vertical::Center);
+    let focus_icon = if info.is_focus() {
+        text(md::MD_STAR).size(15).color(COLORS.yellow)
+    } else {
+        text(md::MD_STAR_OUTLINE).size(15)
+    };
+
+    let mut action_row = row![
+        button(focus_icon)
+            .padding([6, 8])
+            .style(style::icon_button)
+            .on_press(DecksMsg::ToggleFocus(id)),
+    ]
+    .spacing(4)
+    .align_y(Vertical::Center);
 
     if let Some(link) = info.moxfield_link() {
         action_row = action_row.push(

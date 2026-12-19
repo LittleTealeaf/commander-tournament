@@ -323,6 +323,7 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
         .with_color_identity(ColorIdentity::WUBRG)
         .with_is_precon(true)
         .with_is_archived(true)
+        .with_is_focus(true)
         .with_bracket(Bracket::VARIANTS.first().copied())
         .with_tags(["tag_a", "tag_b"]);
     if let Some(url) = MOXFIELD_OPTIONS[0] {
@@ -348,6 +349,7 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
         let bracket = Bracket::VARIANTS.get(idx).copied();
         let precon = idx.is_multiple_of(2);
         let archived = !idx.is_multiple_of(2);
+        let focus = idx.is_multiple_of(3);
         let moxfield = moxfields
             .next()
             .ok_or_else(|| anyhow!("Moxfield options must not be empty"))?;
@@ -360,6 +362,7 @@ fn register_players(tourn: &mut Tournament) -> anyhow::Result<Vec<PlayerId>> {
             .with_color_identity(identity)
             .with_is_precon(precon)
             .with_is_archived(archived)
+            .with_is_focus(focus)
             .with_bracket(bracket)
             .with_tags(tag);
 
@@ -741,6 +744,8 @@ mod tests {
         assert!(infos.iter().any(|p| p.is_precon()));
         assert!(infos.iter().any(|p| !p.is_archived()));
         assert!(infos.iter().any(|p| p.is_archived()));
+        assert!(infos.iter().any(|p| !p.is_focus()));
+        assert!(infos.iter().any(|p| p.is_focus()));
         assert!(infos.iter().any(|p| p.bracket().is_none()));
         for &variant in Bracket::VARIANTS {
             assert!(

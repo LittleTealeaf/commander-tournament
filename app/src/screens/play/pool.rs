@@ -90,10 +90,6 @@ pub enum PoolSortField {
 }
 
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Independent UI drawer and filter/sort toggle flags"
-)]
 pub struct NextPoolPicker {
     open: bool,
     selected: BTreeSet<PlayerId>,
@@ -104,6 +100,7 @@ pub struct NextPoolPicker {
     tag_filter: PoolTagFilter,
     include_precons: bool,
     include_archived: bool,
+    focus_only: bool,
     selected_only: bool,
     sort_by: PoolSortField,
     sort_asc: bool,
@@ -121,6 +118,7 @@ impl Default for NextPoolPicker {
             tag_filter: PoolTagFilter::All,
             include_precons: false,
             include_archived: false,
+            focus_only: false,
             selected_only: false,
             sort_by: PoolSortField::Name,
             sort_asc: true,
@@ -139,12 +137,14 @@ pub enum NextPoolMsg {
     TagFilterChanged(PoolTagFilter),
     ToggleIncludePrecons(bool),
     ToggleIncludeArchived(bool),
+    ToggleFocusOnly(bool),
     ToggleSelectedOnly(bool),
     SortFieldChanged(PoolSortField),
     ToggleSortDirection,
     ClearFilters,
     ToggleDeck(PlayerId),
     SelectFiltered,
+    SelectFocus,
     UnselectFiltered,
     ClearSelection,
 }
@@ -181,6 +181,7 @@ impl NextPoolPicker {
             || self.tag_filter != PoolTagFilter::All
             || self.include_precons
             || self.include_archived
+            || self.focus_only
             || self.selected_only
     }
 
@@ -192,6 +193,7 @@ impl NextPoolPicker {
         self.tag_filter = PoolTagFilter::All;
         self.include_precons = false;
         self.include_archived = false;
+        self.focus_only = false;
         self.selected_only = false;
     }
 
@@ -203,6 +205,10 @@ impl NextPoolPicker {
         }
 
         if !self.include_precons && info.is_precon() {
+            return false;
+        }
+
+        if self.focus_only && !info.is_focus() {
             return false;
         }
 
@@ -385,6 +391,9 @@ impl Model for NextPoolPicker {
             NextPoolMsg::ToggleIncludeArchived(include) => {
                 self.include_archived = include;
             }
+            NextPoolMsg::ToggleFocusOnly(only) => {
+                self.focus_only = only;
+            }
             NextPoolMsg::ToggleSelectedOnly(only) => {
                 self.selected_only = only;
             }
@@ -408,6 +417,15 @@ impl Model for NextPoolPicker {
             NextPoolMsg::SelectFiltered => {
                 for player in self.filtered_players(context) {
                     self.selected.insert(player.id());
+                }
+            }
+            NextPoolMsg::SelectFocus => {
+                self.selected.clear();
+                for player in context.registered_players() {
+                    let info = player.info();
+                    if info.is_focus() && !info.is_archived() {
+                        self.selected.insert(player.id());
+                    }
                 }
             }
             NextPoolMsg::UnselectFiltered => {
@@ -553,6 +571,11 @@ impl Component for NextPoolPicker {
             .style(style::segment_button(exact_match))
             .on_press(NextPoolMsg::ToggleExactColorMatch);
 
+        let focus_only_check = checkbox(self.focus_only)
+            .label("Focus only")
+            .text_size(12)
+            .on_toggle(NextPoolMsg::ToggleFocusOnly);
+
         let precons_check = checkbox(self.include_precons)
             .label("Include precons")
             .text_size(12)
@@ -573,6 +596,7 @@ impl Component for NextPoolPicker {
             colorless_btn,
             exact_btn,
             space::horizontal().width(8),
+            focus_only_check,
             precons_check,
             archived_check,
             selected_only_check,
@@ -581,11 +605,24 @@ impl Component for NextPoolPicker {
         .align_y(Vertical::Center)
         .width(Length::Fill);
 
+        let focus_count = context
+            .players()
+            .values()
+            .filter(|info| info.is_focus() && !info.is_archived())
+            .count();
+
         let mut select_filtered_btn = button(text(format!("Select Filtered ({filtered_count})")).size(12))
             .padding([6, 12])
             .style(style::secondary_button);
         if filtered_count > 0 {
             select_filtered_btn = select_filtered_btn.on_press(NextPoolMsg::SelectFiltered);
+        }
+
+        let mut select_focus_btn = button(text(format!("Select Focus ({focus_count})")).size(12))
+            .padding([6, 12])
+            .style(style::secondary_button);
+        if focus_count > 0 {
+            select_focus_btn = select_focus_btn.on_press(NextPoolMsg::SelectFocus);
         }
 
         let mut unselect_filtered_btn =
@@ -610,6 +647,7 @@ impl Component for NextPoolPicker {
 
         let bulk_row = row![
             select_filtered_btn,
+            select_focus_btn,
             unselect_filtered_btn,
             clear_pool_btn,
             space::horizontal(),
@@ -688,6 +726,9 @@ fn render_pool_row(
 
     if let Some(bracket) = info.bracket() {
         label_row = label_row.push(pill(bracket.short_label(), bracket_accent(bracket)));
+    }
+    if info.is_focus() {
+        label_row = label_row.push(pill("Focus", COLORS.yellow));
     }
     if info.is_precon() {
         label_row = label_row.push(pill("Precon", COLORS.teal));
@@ -1222,6 +1263,81 @@ mod tests {
             filtered_ids(&picker, &tourn),
             vec![alpha, beta, delta, epsilon, gamma],
             "switching back to Name should reset direction to ascending"
+        );
+    }
+
+    #[test]
+    fn focus_only_filter_and_select_focus() {
+        let mut tourn = Tournament::new();
+        let regular = tourn
+            .register_player(PlayerInfo::new("Regular".to_owned()))
+            .expect("register regular");
+        let focus_a = tourn
+            .register_player(PlayerInfo::new("Focus A".to_owned()).with_is_focus(true))
+            .expect("register focus A");
+        let focus_b = tourn
+            .register_player(PlayerInfo::new("Focus B".to_owned()).with_is_focus(true))
+            .expect("register focus B");
+        let archived_focus = tourn
+            .register_player(
+                PlayerInfo::new("Archived Focus".to_owned())
+                    .with_is_focus(true)
+                    .with_is_archived(true),
+            )
+            .expect("register archived focus");
+
+        let mut picker = NextPoolPicker::default();
+
+        // Filter to focus decks only
+        let _ = picker
+            .update(NextPoolMsg::ToggleFocusOnly(true), &tourn)
+            .expect("enable focus only");
+        assert!(
+            picker.has_active_filters(),
+            "focus_only should count as an active filter"
+        );
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![focus_a, focus_b],
+            "focus_only should show only active focus decks by default"
+        );
+
+        // Including archived shows archived focus decks too
+        let _ = picker
+            .update(NextPoolMsg::ToggleIncludeArchived(true), &tourn)
+            .expect("include archived");
+        assert_eq!(
+            filtered_ids(&picker, &tourn),
+            vec![archived_focus, focus_a, focus_b],
+            "focus_only + include_archived should include archived focus decks"
+        );
+
+        // ClearFilters resets focus_only
+        let _ = picker
+            .update(NextPoolMsg::ClearFilters, &tourn)
+            .expect("clear filters");
+        assert!(
+            !picker.has_active_filters(),
+            "ClearFilters should reset focus_only"
+        );
+
+        // SelectFocus replaces any existing selection with active (non-archived) focus decks
+        let _ = picker
+            .update(NextPoolMsg::ToggleDeck(regular), &tourn)
+            .expect("select regular");
+        assert_eq!(
+            picker.effective_pool(&tourn),
+            vec![regular],
+            "regular deck should initially be selected"
+        );
+
+        let _ = picker
+            .update(NextPoolMsg::SelectFocus, &tourn)
+            .expect("select focus decks");
+        assert_eq!(
+            picker.effective_pool(&tourn),
+            vec![focus_a, focus_b],
+            "SelectFocus should replace selection with active non-archived focus decks"
         );
     }
 }

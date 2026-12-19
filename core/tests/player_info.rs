@@ -218,6 +218,70 @@ mod precon {
     }
 }
 
+mod focus {
+    use super::*;
+
+    #[test]
+    fn defaults_not_focus() {
+        assert!(
+            !PLAYER_INFO.is_focus(),
+            "const PLAYER_INFO should default to not focused"
+        );
+        assert!(
+            !PlayerInfo::new("Atraxa".to_owned()).is_focus(),
+            "PlayerInfo::new should default to not focused"
+        );
+        assert!(
+            !PlayerInfo::default().is_focus(),
+            "PlayerInfo::default should default to not focused"
+        );
+    }
+
+    #[test]
+    fn sets_focus() {
+        let mut info = PLAYER_INFO;
+        assert!(!info.is_focus(), "should start unfocused");
+        info.set_is_focus(true);
+        assert!(info.is_focus(), "set_is_focus(true) should enable focus");
+
+        let built = PlayerInfo::new("Krenko".to_owned()).with_is_focus(true);
+        assert!(built.is_focus(), "with_is_focus(true) should enable focus");
+        assert_eq!(
+            built.display_name(),
+            "Krenko",
+            "focus flag should not alter display_name"
+        );
+    }
+
+    #[test]
+    fn serde_roundtrip_and_skips_false() {
+        let unfocused = PlayerInfo::new("Regular".to_owned());
+        let unfocused_ron = ron::to_string(&unfocused).expect("serialize unfocused player");
+        assert!(
+            !unfocused_ron.contains("fc:"),
+            "unfocused player should skip serializing fc field: {unfocused_ron}"
+        );
+        let decoded: PlayerInfo = ron::from_str(&unfocused_ron).expect("deserialize unfocused player");
+        assert!(!decoded.is_focus(), "missing fc field should default to false");
+
+        let focused = PlayerInfo::new("Focused".to_owned()).with_is_focus(true);
+        let focused_ron = ron::to_string(&focused).expect("serialize focused player");
+        assert!(
+            focused_ron.contains("fc:true"),
+            "focused player should serialize fc:true: {focused_ron}"
+        );
+        let decoded_focused: PlayerInfo = ron::from_str(&focused_ron).expect("deserialize focused player");
+        assert!(decoded_focused.is_focus(), "roundtrip should preserve is_focus");
+
+        let aliased: PlayerInfo =
+            ron::from_str("(name:\"Aliased\",focus:true)").expect("deserialize focus alias");
+        assert!(
+            aliased.is_focus(),
+            "serde alias 'focus' should deserialize as true"
+        );
+    }
+}
+
 mod tags {
     use std::collections::BTreeSet;
 

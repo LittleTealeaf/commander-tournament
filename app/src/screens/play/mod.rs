@@ -32,6 +32,8 @@ pub enum PodMode {
     AutoNext,
     #[display("Target Deck Practice")]
     TargetDeck,
+    #[display("Focus Deck Practice")]
+    FocusDecks,
     #[display("Manual Pod")]
     Manual,
 }
@@ -102,6 +104,13 @@ impl PlayState {
         }
     }
 
+    fn next_focus_player(&self, tournament: &Tournament) -> Option<PlayerId> {
+        tournament
+            .matchmaker()
+            .with_pool(|player| player.info().is_focus() && !player.info().is_archived())
+            .next_player(self.next_mode)
+    }
+
     fn generate_pod(&mut self, tournament: &Tournament) {
         self.error = None;
         self.selected_winner = None;
@@ -120,6 +129,16 @@ impl PlayState {
                     (tournament.matchmaker().create_match(target_id), Some(target_id))
                 } else {
                     self.error = Some("Select a target deck first.".to_owned());
+                    return;
+                }
+            }
+            PodMode::FocusDecks => {
+                if let Some(next_id) = self.next_focus_player(tournament) {
+                    (tournament.matchmaker().create_match(next_id), Some(next_id))
+                } else {
+                    self.error = Some(
+                        "No active focus decks available. Mark one or more decks as Focus first.".to_owned(),
+                    );
                     return;
                 }
             }
@@ -485,6 +504,83 @@ impl PlayState {
                 .align_y(Vertical::Center)
                 .width(Length::Fill)
                 .into()
+            }
+            PodMode::FocusDecks => {
+                let focus_count = tournament
+                    .players()
+                    .values()
+                    .filter(|info| info.is_focus() && !info.is_archived())
+                    .count();
+
+                let next_selector = NextPlayerMode::VARIANTS.iter().copied().fold(
+                    row![text("Next deck rule:").size(12).color(COLORS.subtext0)]
+                        .spacing(6)
+                        .align_y(Vertical::Center),
+                    |r, nm| {
+                        r.push(
+                            button(text(nm.to_string()).size(12))
+                                .padding([6, 10])
+                                .style(style::segment_button(nm == self.next_mode))
+                                .on_press(PlayMsg::SetNextMode(nm)),
+                        )
+                    },
+                );
+
+                let focus_badge = pill(
+                    format!("{focus_count} focus"),
+                    if focus_count > 0 {
+                        COLORS.yellow
+                    } else {
+                        COLORS.overlay1
+                    },
+                );
+
+                let mut gen_btn = button(
+                    row![
+                        text(md::MD_STAR).size(15),
+                        text("Generate Focus Pod").font(FONT_BOLD).size(13),
+                    ]
+                    .spacing(8)
+                    .align_y(Vertical::Center),
+                )
+                .padding([8, 16])
+                .style(style::primary_button);
+
+                if active_count >= 4 && focus_count > 0 {
+                    gen_btn = gen_btn.on_press(PlayMsg::GeneratePod);
+                }
+
+                let mut toolbar_row = row![next_selector, focus_badge, space::horizontal()]
+                    .spacing(12)
+                    .align_y(Vertical::Center)
+                    .width(Length::Fill);
+
+                if let Some(next_id) = self.next_focus_player(tournament) {
+                    let next_name = tournament
+                        .get_player_display_name(&next_id)
+                        .unwrap_or_else(|| format!("Deck {next_id:?}"));
+
+                    let next_preview = row![
+                        text(md::MD_TARGET).size(13).color(COLORS.blue),
+                        text("Next target:").size(12).color(COLORS.subtext0),
+                        button(text(next_name).font(FONT_MEDIUM).size(12).color(COLORS.text))
+                            .padding([2, 4])
+                            .style(style::icon_button)
+                            .on_press(PlayMsg::InspectDeck(next_id)),
+                    ]
+                    .spacing(4)
+                    .align_y(Vertical::Center);
+
+                    toolbar_row = toolbar_row.push(next_preview);
+                } else {
+                    toolbar_row = toolbar_row.push(
+                        text("Mark decks as Focus in the Decks tab")
+                            .size(12)
+                            .color(COLORS.subtext0),
+                    );
+                }
+
+                toolbar_row.push(gen_btn).into()
             }
             PodMode::Manual => {
                 let seat_pickers = self.manual_pickers.iter().enumerate().fold(
