@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.8.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.7.0...commander_tournament-v3.8.0) (2026-12-19)
+
+
+### Features
+
+* update Commander bracket terminology to December 2026 names ([#289](https://github.com/LittleTealeaf/commander-tournament/issues/289)) ([dcd226f](https://github.com/LittleTealeaf/commander-tournament/commit/dcd226fcde08de39cb9db4eb639c5ee398f77c38))
+
 ## [3.7.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.6.1...commander_tournament-v3.7.0) (2026-12-11)
 
 
