@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.8.0...commander_tournament-v3.9.0) (2026-12-19)
+
+
+### Features
+
+* add Focus deck flag, Focus Deck Practice mode, and Deck Pool focus filter ([#291](https://github.com/LittleTealeaf/commander-tournament/issues/291)) ([352bd8d](https://github.com/LittleTealeaf/commander-tournament/commit/352bd8da1f22b2f3705f804c557dcfc4bbae4207))
+
 ## [3.8.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.7.0...commander_tournament-v3.8.0) (2026-12-19)
 
 
