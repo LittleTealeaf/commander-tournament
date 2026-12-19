@@ -81,51 +81,51 @@ fn main() -> Result<(), Box<dyn Error>> {
             .with_description("Superfriends value pile".to_owned())
             .with_color_identity(ColorIdentity::WITCH)
             .with_moxfield_id("https://moxfield.com/decks/atraxa-123/primer".to_owned())
-            .with_bracket(Some(Bracket::Optimized))
+            .with_bracket(Some(Bracket::HighPower))
             .with_tags(["league", "control", "counters"]),
         PlayerInfo::new("Kinnan".to_owned())
             .with_description("Fast mana combo".to_owned())
             .with_color_identity(ColorIdentity::SIMIC)
             .with_moxfield_id("kinnan-456".to_owned())
-            .with_bracket(Some(Bracket::Cedh))
+            .with_bracket(Some(Bracket::Unlimited))
             .with_tags(["league", "combo"]),
         PlayerInfo::new("Shorikai".to_owned())
             .with_description("Artifact draw engine".to_owned())
             .with_color_identity(ColorIdentity::AZORIUS)
             .with_moxfield_id("shorikai-789".to_owned())
-            .with_bracket(Some(Bracket::Upgraded))
+            .with_bracket(Some(Bracket::Clash))
             .with_tags(["league", "control", "artifacts"]),
         PlayerInfo::new("Muldrotha".to_owned())
             .with_description("Graveyard recursion".to_owned())
             .with_color_identity(ColorIdentity::SULTAI)
-            .with_bracket(Some(Bracket::Upgraded))
+            .with_bracket(Some(Bracket::Clash))
             .with_tags(["league", "graveyard"]),
         PlayerInfo::new("Tymna Kraums".to_owned())
             .with_description("Blue Farm".to_owned())
             .with_color_identity(ColorIdentity::YORE)
-            .with_bracket(Some(Bracket::Cedh))
+            .with_bracket(Some(Bracket::Unlimited))
             .with_tags(["league", "combo"]),
         PlayerInfo::new("Najeela".to_owned())
             .with_description("Warrior tempo".to_owned())
             .with_color_identity(ColorIdentity::WUBRG)
-            .with_bracket(Some(Bracket::Optimized))
+            .with_bracket(Some(Bracket::HighPower))
             .with_tags(["league", "aggro"]),
         PlayerInfo::new("Henzie".to_owned())
             .with_description("Blitz toolbox".to_owned())
             .with_color_identity(ColorIdentity::JUND)
-            .with_bracket(Some(Bracket::Core))
+            .with_bracket(Some(Bracket::Battlecruiser))
             .with_tags(["league", "midrange"]),
         PlayerInfo::new("Pantlaza".to_owned())
             .with_description("Dinosaur discover".to_owned())
             .with_color_identity(ColorIdentity::NAYA)
             .with_is_precon(true)
-            .with_bracket(Some(Bracket::Core))
+            .with_bracket(Some(Bracket::Battlecruiser))
             .with_tags(["league", "precon", "tribal"]),
         PlayerInfo::new("Hakbal".to_owned())
             .with_description("Merfolk explore".to_owned())
             .with_color_identity(ColorIdentity::SIMIC)
             .with_is_precon(true)
-            .with_bracket(Some(Bracket::Core))
+            .with_bracket(Some(Bracket::Battlecruiser))
             .with_tags(["league", "precon", "tribal"]),
         PlayerInfo::new("Kozilek".to_owned())
             .with_description("Eldrazi ramp".to_owned())
@@ -135,13 +135,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         PlayerInfo::new("Krenko".to_owned())
             .with_description("Goblin swarm".to_owned())
             .with_color_identity(ColorIdentity::RED)
-            .with_bracket(Some(Bracket::Upgraded))
+            .with_bracket(Some(Bracket::Clash))
             .with_tags(["league", "aggro", "tribal"]),
         PlayerInfo::new("Retired Urza".to_owned())
             .with_description("Archived deck".to_owned())
             .with_color_identity(ColorIdentity::BLUE)
             .with_is_archived(true)
-            .with_bracket(Some(Bracket::Optimized))
+            .with_bracket(Some(Bracket::HighPower))
             .with_tags(["archived"]),
     ];
 
@@ -248,7 +248,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .next_player(NextPlayerMode::Default);
     let next_high_bracket = tourn
         .matchmaker()
-        .filter_pool(|p| p.info().bracket().is_some_and(|b| b >= Bracket::Upgraded))
+        .filter_pool(|p| p.info().bracket().is_some_and(|b| b >= Bracket::Clash))
         .next_player(NextPlayerMode::LeastGames);
     let next_from_subset = tourn
         .matchmaker()
@@ -273,7 +273,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .matchmaker()
         .filter_pool(|p| p.id() != p11)
         .filter_pool(|p| !p.info().is_precon())
-        .filter_pool(|p| p.info().bracket().is_some_and(|b| b >= Bracket::Core))
+        .filter_pool(|p| p.info().bracket().is_some_and(|b| b >= Bracket::Battlecruiser))
         .with_config(MatchmakerConfig {
             elo_range: 150.0,
             min_pool_size: 4,

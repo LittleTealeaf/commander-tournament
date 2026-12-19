@@ -8,10 +8,10 @@ pub const COLORS: catppuccin::FlavorColors = catppuccin::PALETTE.mocha.colors;
 pub const fn bracket_accent(bracket: Bracket) -> catppuccin::Color {
     match bracket {
         Bracket::Exhibition => COLORS.green,
-        Bracket::Core => COLORS.sapphire,
-        Bracket::Upgraded => COLORS.mauve,
-        Bracket::Optimized => COLORS.peach,
-        Bracket::Cedh => COLORS.pink,
+        Bracket::Battlecruiser => COLORS.sapphire,
+        Bracket::Clash => COLORS.mauve,
+        Bracket::HighPower => COLORS.peach,
+        Bracket::Unlimited => COLORS.pink,
     }
 }
 
