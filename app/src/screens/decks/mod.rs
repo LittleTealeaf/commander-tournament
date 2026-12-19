@@ -31,6 +31,10 @@ enum ColorFilterMode {
 }
 
 #[derive(Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent deck list filter and sort toggle flags"
+)]
 pub struct DecksState {
     search: String,
     color_filter: ColorIdentity,
@@ -39,6 +43,7 @@ pub struct DecksState {
     tag_filter: TagFilter,
     show_archived: bool,
     precons_only: bool,
+    focus_only: bool,
     sort_by: DeckSortField,
     sort_asc: bool,
     paginator: Paginator,
@@ -58,6 +63,7 @@ impl Default for DecksState {
             tag_filter: TagFilter::All,
             show_archived: false,
             precons_only: false,
+            focus_only: false,
             sort_by: DeckSortField::Elo,
             sort_asc: false,
             paginator: Paginator::default(),
@@ -153,6 +159,8 @@ pub enum DecksMsg {
     #[from(ignore)]
     TogglePreconsOnly(bool),
     #[from(ignore)]
+    ToggleFocusOnly(bool),
+    #[from(ignore)]
     SortFieldChanged(DeckSortField),
     ToggleSortDirection,
     ClearFilters,
@@ -172,6 +180,8 @@ pub enum DecksMsg {
     // Quick row actions
     #[from(ignore)]
     OpenMoxfield(String),
+    #[from(ignore)]
+    ToggleFocus(PlayerId),
 
     // Child components
     OpenAddDeck,
@@ -259,6 +269,11 @@ impl Model for DecksState {
                 self.paginator.reset();
                 Signal::done()
             }
+            DecksMsg::ToggleFocusOnly(only) => {
+                self.focus_only = only;
+                self.paginator.reset();
+                Signal::done()
+            }
             DecksMsg::SortFieldChanged(field) => {
                 if self.sort_by != field {
                     self.sort_by = field;
@@ -280,6 +295,7 @@ impl Model for DecksState {
                 self.tag_filter = TagFilter::All;
                 self.show_archived = false;
                 self.precons_only = false;
+                self.focus_only = false;
                 self.paginator.reset();
                 Signal::done()
             }
@@ -309,6 +325,15 @@ impl Model for DecksState {
             DecksMsg::OpenMoxfield(url) => {
                 if let Err(err) = opener::open(&url) {
                     log::warn!("Failed to open Moxfield link {url}: {err}");
+                }
+                Signal::done()
+            }
+            DecksMsg::ToggleFocus(id) => {
+                if let Some(tournament) = context.tournament()
+                    && let Some(info) = tournament.get_player_info(&id)
+                {
+                    let updated = info.clone().with_is_focus(!info.is_focus());
+                    return Signal::out(DecksOut::UpdateDeck(id, updated)).ok();
                 }
                 Signal::done()
             }

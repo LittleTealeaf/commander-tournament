@@ -95,6 +95,9 @@ fn render_detail_header(player: RegisteredPlayer<'_>) -> Element<'_, DecksMsg> {
     if let Some(bracket) = info.bracket() {
         badges = badges.push(pill(bracket.short_label(), bracket_accent(bracket)));
     }
+    if info.is_focus() {
+        badges = badges.push(pill("Focus", COLORS.yellow));
+    }
     if info.is_precon() {
         badges = badges.push(pill("Precon", COLORS.teal));
     }
@@ -102,7 +105,24 @@ fn render_detail_header(player: RegisteredPlayer<'_>) -> Element<'_, DecksMsg> {
         badges = badges.push(pill("Archived", COLORS.overlay1));
     }
 
-    let mut header_actions = row![].spacing(8).align_y(Vertical::Center);
+    let focus_icon = if info.is_focus() {
+        md::MD_STAR
+    } else {
+        md::MD_STAR_OUTLINE
+    };
+
+    let mut header_actions = row![
+        button(
+            row![text(focus_icon).size(14), text("Focus").size(13)]
+                .spacing(6)
+                .align_y(Vertical::Center),
+        )
+        .padding([8, 12])
+        .style(style::segment_button(info.is_focus()))
+        .on_press(DecksMsg::ToggleFocus(id)),
+    ]
+    .spacing(8)
+    .align_y(Vertical::Center);
     if let Some(link) = info.moxfield_link() {
         header_actions = header_actions.push(
             button(

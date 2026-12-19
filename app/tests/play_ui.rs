@@ -294,3 +294,149 @@ fn pool_sort_field_display_formats_variants() {
         "PoolSortField::LastPlayed display mismatch"
     );
 }
+
+#[test]
+fn focus_deck_practice_mode_filters_to_active_focus_decks_and_respects_rule() -> anyhow::Result<()> {
+    let _guard = SIMULATOR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    let mut tournament = Tournament::new();
+    let focus_a =
+        tournament.register_player(PlayerInfo::new("Focus Alpha".to_owned()).with_is_focus(true))?;
+    let focus_b = tournament.register_player(PlayerInfo::new("Focus Beta".to_owned()).with_is_focus(true))?;
+    let _archived_focus = tournament.register_player(
+        PlayerInfo::new("Archived Focus".to_owned())
+            .with_is_focus(true)
+            .with_is_archived(true),
+    )?;
+    let normal_1 = tournament.register_player(PlayerInfo::new("Normal One".to_owned()))?;
+    let normal_2 = tournament.register_player(PlayerInfo::new("Normal Two".to_owned()))?;
+    let normal_3 = tournament.register_player(PlayerInfo::new("Normal Three".to_owned()))?;
+
+    // Game 1: Focus Alpha plays (1G, last played #1).
+    let g1 = tournament
+        .create_match([focus_a, normal_1, normal_2, normal_3])?
+        .record(focus_a)?;
+    tournament.record_game(g1)?;
+
+    let focus_c =
+        tournament.register_player(PlayerInfo::new("Focus Gamma".to_owned()).with_is_focus(true))?;
+    // Game 2: Focus Beta plays (1G, #2)
+    let g2 = tournament
+        .create_match([focus_b, normal_1, normal_2, normal_3])?
+        .record(focus_b)?;
+    tournament.record_game(g2)?;
+    // Game 3: Focus Beta plays again (2G, #3)
+    let g3 = tournament
+        .create_match([focus_b, normal_1, normal_2, normal_3])?
+        .record(normal_1)?;
+    tournament.record_game(g3)?;
+    // Game 4: Focus Gamma plays (1G, #4)
+    let g4 = tournament
+        .create_match([focus_c, normal_1, normal_2, normal_3])?
+        .record(focus_c)?;
+    tournament.record_game(g4)?;
+    // Game 5: Focus Alpha plays again (2G, #5)
+    let g5 = tournament
+        .create_match([focus_a, normal_1, normal_2, normal_3])?
+        .record(focus_a)?;
+    tournament.record_game(g5)?;
+    // Now among active focus decks:
+    // - Focus Gamma: 1G (fewest games), last played #4
+    // - Focus Beta:  2G, last played #3 (longest break)
+    // - Focus Alpha: 2G, last played #5
+
+    let mut model = TournamentModel::default();
+    model.update(
+        TournamentMessage::File(FileModelMsg::OpenNew(Box::new(tournament))),
+        (),
+    )?;
+
+    let mut state = PlayState::default();
+    state.update(PlayMsg::SetMode(PodMode::FocusDecks), &model)?;
+
+    // Under LeastGames, Focus Gamma (1G) should be previewed.
+    state.update(PlayMsg::SetNextMode(NextPlayerMode::LeastGames), &model)?;
+    {
+        let mut ui = simulator(state.view(&model));
+        assert!(
+            ui.find("3 focus").is_ok(),
+            "Focus Deck Practice should display active focus deck count badge"
+        );
+        assert!(
+            ui.find("Focus Gamma").is_ok(),
+            "LeastGames in Focus Deck Practice should preview Focus Gamma"
+        );
+    }
+
+    // Under LongestBreak, Focus Beta (#3) should be previewed.
+    state.update(PlayMsg::SetNextMode(NextPlayerMode::LongestBreak), &model)?;
+    {
+        let mut ui = simulator(state.view(&model));
+        assert!(
+            ui.find("Focus Beta").is_ok(),
+            "LongestBreak in Focus Deck Practice should preview Focus Beta"
+        );
+        assert!(
+            ui.find("Focus Gamma").is_err(),
+            "LongestBreak in Focus Deck Practice should no longer preview Focus Gamma"
+        );
+    }
+
+    // Generating a pod succeeds and highlights Focus Beta in the pod.
+    state.update(PlayMsg::GeneratePod, &model)?;
+    {
+        let mut ui = simulator(state.view(&model));
+        assert!(
+            ui.find("Focus Beta").is_ok(),
+            "Generated focus pod should contain Focus Beta"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn focus_deck_practice_mode_shows_hint_when_no_focus_decks() -> anyhow::Result<()> {
+    let _guard = SIMULATOR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    let mut tournament = Tournament::new();
+    for name in ["Deck A", "Deck B", "Deck C", "Deck D"] {
+        tournament.register_player(PlayerInfo::new(name.to_owned()))?;
+    }
+
+    let mut model = TournamentModel::default();
+    model.update(
+        TournamentMessage::File(FileModelMsg::OpenNew(Box::new(tournament))),
+        (),
+    )?;
+
+    let mut state = PlayState::default();
+    state.update(PlayMsg::SetMode(PodMode::FocusDecks), &model)?;
+    {
+        let mut ui = simulator(state.view(&model));
+        assert!(
+            ui.find("0 focus").is_ok(),
+            "Focus Deck Practice should show 0 focus badge when none are marked"
+        );
+        assert!(
+            ui.find("Mark decks as Focus in the Decks tab").is_ok(),
+            "Focus Deck Practice should show guidance hint when no focus decks exist"
+        );
+    }
+
+    state.update(PlayMsg::GeneratePod, &model)?;
+    {
+        let mut ui = simulator(state.view(&model));
+        assert!(
+            ui.find("No active focus decks available. Mark one or more decks as Focus first.")
+                .is_ok(),
+            "Generating a focus pod without focus decks should show an error message"
+        );
+    }
+
+    Ok(())
+}

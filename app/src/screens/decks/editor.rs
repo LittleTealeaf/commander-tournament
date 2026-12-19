@@ -30,6 +30,7 @@ pub enum DeckEditorMsg {
     ToggleColor(MtgColor),
     BracketChanged(Option<Bracket>),
     MoxfieldChanged(String),
+    ToggleFocus(bool),
     TogglePrecon(bool),
     ToggleArchived(bool),
     TagEditor(TagEditorMsg),
@@ -57,6 +58,10 @@ pub enum DeckEditorOut {
 }
 
 #[derive(Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent deck flag and delete confirmation toggles"
+)]
 pub struct DeckEditor {
     editing_id: Option<PlayerId>,
     name: String,
@@ -64,6 +69,7 @@ pub struct DeckEditor {
     color_identity: ColorIdentity,
     bracket: Option<Bracket>,
     moxfield_input: String,
+    is_focus: bool,
     is_precon: bool,
     is_archived: bool,
     tag_editor: TagEditor,
@@ -82,6 +88,7 @@ impl DeckEditor {
             color_identity: ColorIdentity::COLORLESS,
             bracket: None,
             moxfield_input: String::new(),
+            is_focus: false,
             is_precon: false,
             is_archived: false,
             tag_editor: TagEditor::new(),
@@ -102,6 +109,7 @@ impl DeckEditor {
             color_identity: info.color_identity(),
             bracket: info.bracket(),
             moxfield_input: info.moxfield_id().cloned().unwrap_or_default(),
+            is_focus: info.is_focus(),
             is_precon: info.is_precon(),
             is_archived: info.is_archived(),
             tag_editor: TagEditor::from_tags(info.tags().clone()),
@@ -121,6 +129,7 @@ impl DeckEditor {
             .with_description(self.description.trim().to_owned())
             .with_color_identity(self.color_identity)
             .with_bracket(self.bracket)
+            .with_is_focus(self.is_focus)
             .with_is_precon(self.is_precon)
             .with_is_archived(self.is_archived)
             .with_tags(self.tag_editor.tags().iter().cloned());
@@ -173,6 +182,10 @@ impl Model for DeckEditor {
             }
             DeckEditorMsg::MoxfieldChanged(input) => {
                 self.moxfield_input = input;
+                Signal::done()
+            }
+            DeckEditorMsg::ToggleFocus(is_focus) => {
+                self.is_focus = is_focus;
                 Signal::done()
             }
             DeckEditorMsg::TogglePrecon(is_precon) => {
@@ -343,6 +356,10 @@ impl Component for DeckEditor {
         .spacing(6);
 
         let flags_row = row![
+            checkbox(self.is_focus)
+                .label("Focus deck (actively working on)")
+                .text_size(13)
+                .on_toggle(DeckEditorMsg::ToggleFocus),
             checkbox(self.is_precon)
                 .label("Precon")
                 .text_size(13)
@@ -353,7 +370,8 @@ impl Component for DeckEditor {
                 .on_toggle(DeckEditorMsg::ToggleArchived),
         ]
         .spacing(16)
-        .align_y(Vertical::Center);
+        .align_y(Vertical::Center)
+        .wrap();
 
         let mut form = column![
             header,
