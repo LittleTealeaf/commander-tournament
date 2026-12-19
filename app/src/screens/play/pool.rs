@@ -90,10 +90,6 @@ pub enum PoolSortField {
 }
 
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Independent UI drawer and filter/sort toggle flags"
-)]
 pub struct NextPoolPicker {
     open: bool,
     selected: BTreeSet<PlayerId>,

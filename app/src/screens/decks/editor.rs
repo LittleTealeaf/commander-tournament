@@ -58,10 +58,6 @@ pub enum DeckEditorOut {
 }
 
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Independent deck flag and delete confirmation toggles"
-)]
 pub struct DeckEditor {
     editing_id: Option<PlayerId>,
     name: String,

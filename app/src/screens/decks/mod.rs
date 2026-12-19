@@ -31,10 +31,6 @@ enum ColorFilterMode {
 }
 
 #[derive(Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "Independent deck list filter and sort toggle flags"
-)]
 pub struct DecksState {
     search: String,
     color_filter: ColorIdentity,
