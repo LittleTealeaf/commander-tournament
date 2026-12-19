@@ -751,7 +751,7 @@ mod tests {
                         MtgColor::Black,
                         MtgColor::Green,
                     ]))
-                    .with_bracket(Some(Bracket::Optimized))
+                    .with_bracket(Some(Bracket::HighPower))
                     .with_tags(["Control", "Counters"]),
             )
             .expect("register atraxa");
@@ -761,7 +761,7 @@ mod tests {
                 PlayerInfo::new("Krenko".to_owned())
                     .with_description("Goblin tokens".to_owned())
                     .with_color_identity(ColorIdentity::RED)
-                    .with_bracket(Some(Bracket::Core))
+                    .with_bracket(Some(Bracket::Battlecruiser))
                     .with_tags(["Aggro"]),
             )
             .expect("register krenko");
@@ -771,7 +771,7 @@ mod tests {
                 PlayerInfo::new("Zhulodok".to_owned())
                     .with_description("Colorless cascade".to_owned())
                     .with_color_identity(ColorIdentity::COLORLESS)
-                    .with_bracket(Some(Bracket::Core))
+                    .with_bracket(Some(Bracket::Battlecruiser))
                     .with_tags(["Ramp"]),
             )
             .expect("register zhulodok");
@@ -781,7 +781,7 @@ mod tests {
                 PlayerInfo::new("Bumbleflower".to_owned())
                     .with_color_identity(ColorIdentity::BANT)
                     .with_is_precon(true)
-                    .with_bracket(Some(Bracket::Core)),
+                    .with_bracket(Some(Bracket::Battlecruiser)),
             )
             .expect("register precon");
 
@@ -790,7 +790,7 @@ mod tests {
                 PlayerInfo::new("Old Deck".to_owned())
                     .with_color_identity(ColorIdentity::DIMIR)
                     .with_is_archived(true)
-                    .with_bracket(Some(Bracket::Upgraded)),
+                    .with_bracket(Some(Bracket::Clash)),
             )
             .expect("register archived");
 
@@ -856,12 +856,12 @@ mod tests {
         // Bracket filter
         let _ = picker
             .update(
-                NextPoolMsg::BracketFilterChanged(PoolBracketFilter::Bracket(Bracket::Core)),
+                NextPoolMsg::BracketFilterChanged(PoolBracketFilter::Bracket(Bracket::Battlecruiser)),
                 &tourn,
             )
             .expect("bracket filter");
         let ids = filtered_ids(&picker, &tourn);
-        assert_eq!(ids.len(), 2, "two Core non-precon decks");
+        assert_eq!(ids.len(), 2, "two Battlecruiser non-precon decks");
         assert!(ids.contains(&krenko));
         assert!(ids.contains(&eldrazi));
 
@@ -910,13 +910,13 @@ mod tests {
             .expect("toggle atraxa");
         assert_eq!(picker.selected_count(&tourn), 1);
 
-        // Filter to Core (Krenko + Zhulodok) and SelectFiltered
+        // Filter to Battlecruiser (Krenko + Zhulodok) and SelectFiltered
         let _ = picker
             .update(
-                NextPoolMsg::BracketFilterChanged(PoolBracketFilter::Bracket(Bracket::Core)),
+                NextPoolMsg::BracketFilterChanged(PoolBracketFilter::Bracket(Bracket::Battlecruiser)),
                 &tourn,
             )
-            .expect("bracket core");
+            .expect("bracket battlecruiser");
         let _ = picker
             .update(NextPoolMsg::SelectFiltered, &tourn)
             .expect("select filtered");
@@ -992,16 +992,16 @@ mod tests {
             .register_player(PlayerInfo::new("Alpha".to_owned()).with_bracket(None))
             .expect("register alpha");
         let beta = tourn
-            .register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Core)))
+            .register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Battlecruiser)))
             .expect("register beta");
         let gamma = tourn
-            .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::Optimized)))
+            .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::HighPower)))
             .expect("register gamma");
         let delta = tourn
             .register_player(PlayerInfo::new("Delta".to_owned()).with_bracket(Some(Bracket::Exhibition)))
             .expect("register delta");
         let epsilon = tourn
-            .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Cedh)))
+            .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Unlimited)))
             .expect("register epsilon");
 
         let bench1 = tourn
@@ -1121,7 +1121,7 @@ mod tests {
             "Win Rate ascending should place lowest win rate first"
         );
 
-        // Bracket: Cedh (5, Epsilon) > Optimized (4, Gamma) > Core (2, Beta) > Exhibition (1, Delta) > None (Alpha)
+        // Bracket: Unlimited (5, Epsilon) > HighPower (4, Gamma) > Battlecruiser (2, Beta) > Exhibition (1, Delta) > None (Alpha)
         let _ = picker
             .update(NextPoolMsg::SortFieldChanged(PoolSortField::Bracket), &tourn)
             .expect("sort by bracket");

@@ -128,16 +128,16 @@ fn deck_pool_picker_sorts_by_selected_field_and_direction() -> anyhow::Result<()
 
     let mut tournament = Tournament::new();
     let alpha = tournament.register_player(PlayerInfo::new("Alpha".to_owned()).with_bracket(None))?;
-    let beta =
-        tournament.register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Core)))?;
+    let beta = tournament
+        .register_player(PlayerInfo::new("Beta".to_owned()).with_bracket(Some(Bracket::Battlecruiser)))?;
     let gamma = tournament
-        .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::Optimized)))?;
+        .register_player(PlayerInfo::new("Gamma".to_owned()).with_bracket(Some(Bracket::HighPower)))?;
     let delta = tournament
         .register_player(PlayerInfo::new("Delta".to_owned()).with_bracket(Some(Bracket::Exhibition)))?;
     // Epsilon has 0 games so the Auto-Next "Next target:" preview always points to Epsilon,
     // leaving Alpha, Beta, Gamma, and Delta unique inside the pool list.
     let _epsilon = tournament
-        .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Cedh)))?;
+        .register_player(PlayerInfo::new("Epsilon".to_owned()).with_bracket(Some(Bracket::Unlimited)))?;
 
     let bench1 = tournament.register_player(PlayerInfo::new("Bench 1".to_owned()).with_is_archived(true))?;
     let bench2 = tournament.register_player(PlayerInfo::new("Bench 2".to_owned()).with_is_archived(true))?;
