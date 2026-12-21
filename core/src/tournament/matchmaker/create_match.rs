@@ -26,6 +26,10 @@ pub(super) fn create_match<'a>(
 
     let player = tourn.require_registered_player(id)?;
     let mut candidates = build_candidates(tourn, &player, config, player_filter);
+    let mut ranked_candidates = candidates
+        .iter()
+        .filter(|(_, c)| !c.entry.stats().is_unranked())
+        .count();
 
     let mut elo_sum = player.stats().elo();
     let mut count = 1u32;
@@ -36,13 +40,18 @@ pub(super) fn create_match<'a>(
     let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
     let [_, remaining_slots @ ..] = &mut game_players;
-    for slot in remaining_slots {
+    for (i, slot) in remaining_slots.iter_mut().enumerate() {
+        let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates.len();
+        if deprioritize_unranked && ranked_candidates >= POD_SIZE - i {
+            candidates.retain(|_, c| !c.entry.stats().is_unranked());
+        }
+
         let avg_elo = elo_sum / f64::from(count);
 
         let candidate = next_candidate(
             &candidates,
             avg_elo,
-            count_unranked >= max_unranked,
+            deprioritize_unranked,
             count_precon >= config.max_precon,
             config.repeat_penalty,
         )?;
@@ -55,8 +64,12 @@ pub(super) fn create_match<'a>(
             elo_sum += candidate.entry.stats().elo();
             count += 1;
             let is_precon = candidate.entry.info().is_precon();
+            let is_unranked = candidate.entry.stats().is_unranked();
             count_precon += usize::from(is_precon);
-            count_unranked += usize::from(!is_precon && candidate.entry.stats().is_unranked());
+            count_unranked += usize::from(!is_precon && is_unranked);
+            if !is_unranked {
+                ranked_candidates -= 1;
+            }
         }
     }
 
@@ -79,7 +92,6 @@ fn build_candidates<'a>(
     let elo = player.stats().elo();
 
     let mut pool = Vec::with_capacity(config.min_pool_size);
-    // let mut candidates = FastMap::with_capacity_and_hasher(config.min_pool_size, DeterministicHasher);
     let mut outliers = Vec::new();
 
     let valid_players = tourn
