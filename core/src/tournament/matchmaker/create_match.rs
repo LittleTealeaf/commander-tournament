@@ -44,8 +44,8 @@ pub(super) fn create_match<'a>(
     let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
     let [_, remaining_slots @ ..] = &mut game_players;
-    for (i, slot) in remaining_slots.iter_mut().enumerate() {
-        let left = POD_SIZE - i;
+    for slot in remaining_slots {
+        let left = (U32_POD_SIZE + 1 - count) as usize;
         let candidates_len = candidates.len();
         let deprioritize_unranked =
             count_unranked >= max_unranked.max(1) && ranked_candidates < candidates_len;
@@ -53,7 +53,7 @@ pub(super) fn create_match<'a>(
             count_precon >= config.max_precon.max(1) && non_precon_candidates < candidates_len;
         if deprioritize_precon
             && non_precon_candidates >= left
-            && should_trim_candidates(candidates_len, candidates.capacity(), non_precon_candidates, left)
+            && should_trim_candidates(candidates_len, non_precon_candidates, left)
         {
             candidates.retain(|_, c| !c.entry.info().is_precon());
         }
@@ -201,6 +201,6 @@ fn record_played_games(
     }
 }
 
-const fn should_trim_candidates(total: usize, capacity: usize, filtered: usize, left: usize) -> bool {
-    total * left > capacity + filtered * left
+const fn should_trim_candidates(total: usize, filtered: usize, left: usize) -> bool {
+    total * left > total + filtered * left
 }
