@@ -44,19 +44,14 @@ pub(super) fn create_match<'a>(
     let max_unranked = config.max_unranked * count_unranked * usize::from(config.strict_calibrate);
 
     let [_, remaining_slots @ ..] = &mut game_players;
-    for (i, slot) in remaining_slots.iter_mut().enumerate() {
+    for slot in remaining_slots {
+        let left = (U32_POD_SIZE + 1 - count) as usize;
         let candidates_len = candidates.len();
         let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates_len;
-        // if deprioritize_unranked
-        //     && ranked_candidates >= POD_SIZE - i
-        //     && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
-        // {
-        //     candidates.retain(|_, c| !c.entry.stats().is_unranked());
-        // }
         let deprioritize_precon = count_precon >= config.max_precon && non_precon_candidates < candidates_len;
         if deprioritize_precon
-            && non_precon_candidates >= POD_SIZE - i
-            && should_trim_candidates(candidates_len, non_precon_candidates, POD_SIZE - i)
+            && non_precon_candidates >= left
+            && should_trim_candidates(candidates_len, candidates.capacity(), non_precon_candidates, left)
         {
             candidates.retain(|_, c| !c.entry.info().is_precon());
         }
@@ -73,7 +68,7 @@ pub(super) fn create_match<'a>(
 
         *slot = candidate.entry;
 
-        if count + 1 < U32_POD_SIZE {
+        if left > 0 {
             candidates.remove(&candidate.entry.id());
             record_played_games(tourn.games(), &mut candidates, candidate.entry.id());
             elo_sum += candidate.entry.stats().elo();
@@ -204,9 +199,6 @@ fn record_played_games(
     }
 }
 
-const fn should_trim_candidates(total: usize, filtered: usize, left: usize) -> bool {
-    //left * (total + total - left) > 2 * total + left * (filtered + filtered - left)
-    // left * (2 * total / left + 2 * filtered - left)
-    // left * (2 * (total / left + filtered) - left)
-    total * left > total + filtered * left
+const fn should_trim_candidates(total: usize, capacity: usize, filtered: usize, left: usize) -> bool {
+    total * left > capacity + filtered * left
 }
