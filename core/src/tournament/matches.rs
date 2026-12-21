@@ -58,8 +58,14 @@ impl Tournament {
             .map(|stats| stats.elo())
             .fold(f64::NEG_INFINITY, f64::max);
 
-        let gamma: [f64; T] =
-            array::from_fn(|i| 10.0_f64.powf((stats[i].elo() - max_elo) / config.logistic_scale()));
+        let gamma: [f64; T] = array::from_fn(|i| {
+            let diff = stats[i].elo() - max_elo;
+            if diff >= 0.0 {
+                1.0
+            } else {
+                (diff * config.exponential_scale()).exp()
+            }
+        });
 
         let total_gamma: f64 = gamma.iter().sum();
 
