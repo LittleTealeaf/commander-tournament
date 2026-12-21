@@ -710,6 +710,7 @@ dependencies = [
  "gungraun",
  "itertools",
  "ordered-float",
+ "paste",
  "rand",
  "rand_chacha",
  "ron",

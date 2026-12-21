@@ -13,7 +13,7 @@ pub(super) fn next_player<'a>(
     match mode {
         NextPlayerMode::Default => {
             if let Some((id, games)) = min_games_filtered(tourn, player_filter)
-                && games < tourn.game_config().calibration_games
+                && games < tourn.game_config().calibration_games()
             {
                 Some(id)
             } else {
@@ -34,7 +34,7 @@ pub(super) fn next_from_pool<'a>(
     match mode {
         NextPlayerMode::Default => {
             if let Some((id, games)) = min_games_from_pool(tourn, pool, player_filter)
-                && games < tourn.game_config().calibration_games
+                && games < tourn.game_config().calibration_games()
             {
                 Some(id)
             } else {

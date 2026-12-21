@@ -46,7 +46,7 @@ impl Tournament {
         let game_config = GameConfig::default();
         Self {
             stats: FastMap::default(),
-            default_stats: PlayerStats::new(game_config.initial_elo),
+            default_stats: PlayerStats::new(game_config.initial_elo()),
             players: BTreeMap::new(),
             player_names: FastMap::default(),
             games: Vec::new(),

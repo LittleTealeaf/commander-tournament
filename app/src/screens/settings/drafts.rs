@@ -16,15 +16,15 @@ pub(super) struct GameConfigDraft {
 impl From<&GameConfig> for GameConfigDraft {
     fn from(cfg: &GameConfig) -> Self {
         Self {
-            initial_elo: cfg.initial_elo.to_string(),
-            logistic_scale: cfg.logistic_scale.to_string(),
-            initial_k: cfg.initial_k.to_string(),
-            base_k: cfg.base_k.to_string(),
-            calibration_games: cfg.calibration_games.to_string(),
-            momentum_alpha: cfg.momentum_alpha.to_string(),
-            momentum_k: cfg.momentum_k.to_string(),
-            momentum_win_streak: cfg.momentum_wins.to_string(),
-            momentum_loss_streak: cfg.momentum_losses.to_string(),
+            initial_elo: cfg.initial_elo().to_string(),
+            logistic_scale: cfg.logistic_scale().to_string(),
+            initial_k: cfg.initial_k().to_string(),
+            base_k: cfg.base_k().to_string(),
+            calibration_games: cfg.calibration_games().to_string(),
+            momentum_alpha: cfg.momentum_alpha().to_string(),
+            momentum_k: cfg.momentum_k().to_string(),
+            momentum_win_streak: cfg.momentum_wins().to_string(),
+            momentum_loss_streak: cfg.momentum_losses().to_string(),
         }
     }
 }
@@ -90,17 +90,15 @@ impl GameConfigDraft {
             return Err("Momentum streaks must be non-negative integers.".to_owned());
         }
 
-        Ok(GameConfig {
-            initial_elo,
-            logistic_scale,
-            initial_k,
-            base_k,
-            calibration_games,
-            momentum_alpha,
-            momentum_k,
-            momentum_wins: momentum_win_streak,
-            momentum_losses: momentum_loss_streak,
-        })
+        Ok(GameConfig::default()
+            .with_initial_elo(initial_elo)
+            .with_initial_k(initial_k)
+            .with_base_k(base_k)
+            .with_calibration_games(calibration_games)
+            .with_momentum_alpha(momentum_alpha)
+            .with_logistic_scale(logistic_scale)
+            .with_momentum_values(momentum_alpha, momentum_win_streak, momentum_loss_streak)
+            .with_momentum_k(momentum_k))
     }
 }
 
