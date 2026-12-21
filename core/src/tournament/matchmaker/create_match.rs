@@ -30,6 +30,10 @@ pub(super) fn create_match<'a>(
         .iter()
         .filter(|(_, c)| !c.entry.stats().is_unranked())
         .count();
+    let mut non_precon_candidates = candidates
+        .iter()
+        .filter(|(_, c)| !c.entry.info().is_precon())
+        .count();
 
     let mut elo_sum = player.stats().elo();
     let mut count = 1u32;
@@ -49,6 +53,13 @@ pub(super) fn create_match<'a>(
         {
             candidates.retain(|_, c| !c.entry.stats().is_unranked());
         }
+        let deprioritize_precon = count_precon >= config.max_precon && non_precon_candidates < candidates_len;
+        if deprioritize_precon
+            && non_precon_candidates >= POD_SIZE - i
+            && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
+        {
+            candidates.retain(|_, c| !c.entry.info().is_precon());
+        }
 
         let avg_elo = elo_sum / f64::from(count);
 
@@ -56,7 +67,7 @@ pub(super) fn create_match<'a>(
             &candidates,
             avg_elo,
             deprioritize_unranked,
-            count_precon >= config.max_precon,
+            deprioritize_precon,
             config.repeat_penalty,
         )?;
 
@@ -73,6 +84,9 @@ pub(super) fn create_match<'a>(
             count_unranked += usize::from(!is_precon && is_unranked);
             if !is_unranked {
                 ranked_candidates -= 1;
+            }
+            if !is_precon {
+                non_precon_candidates -= 1;
             }
         }
     }
