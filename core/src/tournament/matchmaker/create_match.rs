@@ -47,10 +47,8 @@ pub(super) fn create_match<'a>(
     for slot in remaining_slots {
         let left = (U32_POD_SIZE + 1 - count) as usize;
         let candidates_len = candidates.len();
-        let deprioritize_unranked =
-            count_unranked >= max_unranked.max(1) && ranked_candidates < candidates_len;
-        let deprioritize_precon =
-            count_precon >= config.max_precon.max(1) && non_precon_candidates < candidates_len;
+        let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates_len;
+        let deprioritize_precon = count_precon >= config.max_precon && non_precon_candidates < candidates_len;
         if deprioritize_precon
             && non_precon_candidates >= left
             && should_trim_candidates(candidates_len, candidates.capacity(), non_precon_candidates, left)
