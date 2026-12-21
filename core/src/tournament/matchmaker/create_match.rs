@@ -56,7 +56,7 @@ pub(super) fn create_match<'a>(
         let deprioritize_precon = count_precon >= config.max_precon && non_precon_candidates < candidates_len;
         if deprioritize_precon
             && non_precon_candidates >= POD_SIZE - i
-            && should_trim_candidates(candidates_len, non_precon_candidates, POD_SIZE - i)
+            && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
         {
             candidates.retain(|_, c| !c.entry.info().is_precon());
         }
