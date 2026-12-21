@@ -199,7 +199,7 @@ impl GameConfig {
             calc_momentum_refs(self.momentum_alpha, self.momentum_wins, value);
 
         Self {
-            momentum_wins: value,
+            momentum_losses: value,
             momentum_ref_win,
             momentum_ref_loss,
             ..self
