@@ -41,8 +41,12 @@ pub(super) fn create_match<'a>(
 
     let [_, remaining_slots @ ..] = &mut game_players;
     for (i, slot) in remaining_slots.iter_mut().enumerate() {
-        let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates.len();
-        if deprioritize_unranked && ranked_candidates >= POD_SIZE - i {
+        let candidates_len = candidates.len();
+        let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates_len;
+        if deprioritize_unranked
+            && ranked_candidates >= POD_SIZE - i
+            && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
+        {
             candidates.retain(|_, c| !c.entry.stats().is_unranked());
         }
 
@@ -184,4 +188,12 @@ fn record_played_games(
             }
         }
     }
+}
+
+const fn should_trim_candidates(total: usize, filtered: usize, left: usize) -> bool {
+    //left * (total + total - left) > 2 * total + left * (filtered + filtered - left)
+    // left * (2 * total / left + 2 * filtered - left)
+    // left * (2 * (total / left + filtered) - left)
+
+    total > (total / left + filtered)
 }
