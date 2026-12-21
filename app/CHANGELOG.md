@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.9.0...commander_tournament-v3.10.0) (2026-12-21)
+
+
+### Features
+
+* open deck details as standalone view returning to originating screen ([#293](https://github.com/LittleTealeaf/commander-tournament/issues/293)) ([29515f0](https://github.com/LittleTealeaf/commander-tournament/commit/29515f0e5d8d700748dd4e1aeb97c9563adab139))
+
 ## [3.9.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament-v3.8.0...commander_tournament-v3.9.0) (2026-12-19)
 
 
