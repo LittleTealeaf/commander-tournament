@@ -545,7 +545,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9251b71676a9c550b914c460a083a14d37c0317f30fd2037dff6c5e03541f4e"
 dependencies = [
  "iced_core",
- "itertools",
+ "itertools 0.15.0",
  "prettyplease",
  "proc-macro2",
  "quote",
@@ -680,7 +680,7 @@ dependencies = [
  "iced-tea",
  "iced_futures",
  "iced_test",
- "itertools",
+ "itertools 0.16.0",
  "log",
  "nerd-font-symbols",
  "opener",
@@ -708,7 +708,7 @@ dependencies = [
  "foldhash 0.2.0",
  "getset",
  "gungraun",
- "itertools",
+ "itertools 0.16.0",
  "ordered-float",
  "rand",
  "rand_chacha",
@@ -2046,6 +2046,15 @@ name = "itertools"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+dependencies = [
+ "either",
+]
+
+[[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
 dependencies = [
  "either",
 ]
