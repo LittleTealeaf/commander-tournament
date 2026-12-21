@@ -1,12 +1,10 @@
 use backwards_compat::backwards_compat;
 
 use crate::game::POD_SIZE;
-use paste::paste;
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[serde(default)]
-struct ConfigValues {
-    #[serde(alias = "starting_elo")]
+struct RawGameConfig {
     initial_elo: f64,
     logistic_scale: f64,
     initial_k: f64,
@@ -18,7 +16,7 @@ struct ConfigValues {
     momentum_losses: i32,
 }
 
-impl Default for ConfigValues {
+impl Default for RawGameConfig {
     fn default() -> Self {
         Self {
             initial_elo: 1500.0,
@@ -34,104 +32,165 @@ impl Default for ConfigValues {
     }
 }
 
-impl From<ConfigValues> for GameConfig {
-    fn from(value: ConfigValues) -> Self {
+impl From<RawGameConfig> for GameConfig {
+    fn from(value: RawGameConfig) -> Self {
         let (momentum_ref_win, momentum_ref_loss) =
             calc_momentum_refs(value.momentum_alpha, value.momentum_wins, value.momentum_losses);
-        let exponential_scale = calc_exponential_scale(value.logistic_scale);
         Self {
-            cfg: value,
-            momentum_ref_loss,
+            initial_elo: value.initial_elo,
+            logistic_scale: value.logistic_scale,
+            initial_k: value.initial_k,
+            base_k: value.base_k,
+            calibration_games: value.calibration_games,
+            momentum_k: value.momentum_k,
+            momentum_alpha: value.momentum_alpha,
+            momentum_wins: value.momentum_wins,
+            momentum_losses: value.momentum_losses,
             momentum_ref_win,
-            exponential_scale,
+            momentum_ref_loss,
+            exponential_scale: calc_exponential_scale(value.logistic_scale),
         }
     }
 }
 
-impl Default for GameConfig {
-    fn default() -> Self {
-        ConfigValues::default().into()
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, getset::CopyGetters)]
+#[derive(Debug, Clone, PartialEq, getset::CopyGetters, getset::WithSetters, getset::Setters)]
 #[backwards_compat(
     versions(
         2 | _: Self
     )
 )]
-#[serde(from = "ConfigValues")]
+#[serde(from = "RawGameConfig")]
+#[get_copy = "pub"]
 pub struct GameConfig {
-    #[serde(flatten)]
-    cfg: ConfigValues,
-    #[get_copy = "pub"]
+    #[getset(set = "pub", set_with = "pub")]
+    initial_elo: f64,
+
+    logistic_scale: f64,
+
+    #[getset(set = "pub", set_with = "pub")]
+    initial_k: f64,
+
+    #[getset(set = "pub", set_with = "pub")]
+    base_k: f64,
+
+    #[getset(set = "pub", set_with = "pub")]
+    calibration_games: u32,
+
+    momentum_alpha: f64,
+
+    #[getset(set = "pub", set_with = "pub")]
+    momentum_k: f64,
+
+    momentum_wins: i32,
+
+    momentum_losses: i32,
+
     #[serde(skip)]
     momentum_ref_win: f64,
-    #[get_copy = "pub"]
+
     #[serde(skip)]
     momentum_ref_loss: f64,
-    #[get_copy = "pub"]
+
     #[serde(skip)]
     exponential_scale: f64,
 }
 
-macro_rules! impl_getset {
-    ($a: ident, $t: ty) => {
-        impl_getset!($a, $t, |_, _| {});
-    };
-    ($a: ident, $t: ty, $on_set: expr) => {
-        pub const fn $a(&self) -> $t {
-            self.cfg.$a
-        }
-
-        paste! {
-            pub fn [<set_ $a>](&mut self, value: $t) {
-                self.cfg.$a = value;
-                ($on_set)(self, value);
-            }
-            #[must_use]
-            pub fn [<with_ $a>](mut self, value: $t) -> Self {
-                self.[<set_ $a>](value);
-                self
-            }
-        }
-    };
+impl Default for GameConfig {
+    fn default() -> Self {
+        RawGameConfig::default().into()
+    }
 }
 
 impl GameConfig {
-    impl_getset!(initial_elo, f64);
-    impl_getset!(logistic_scale, f64, |a: &mut Self, val| {
-        a.exponential_scale = calc_exponential_scale(val);
-    });
-    impl_getset!(initial_k, f64);
-    impl_getset!(base_k, f64);
-    impl_getset!(calibration_games, u32);
-    impl_getset!(momentum_alpha, f64, |a: &mut Self, _| a.update_momentum_refs());
-    impl_getset!(momentum_k, f64);
-    impl_getset!(momentum_wins, i32, |a: &mut Self, _| a.update_momentum_refs());
-    impl_getset!(momentum_losses, i32, |a: &mut Self, _| a.update_momentum_refs());
+    pub const fn set_logistic_scale(&mut self, value: f64) {
+        self.logistic_scale = value;
+        self.exponential_scale = calc_exponential_scale(value);
+    }
 
-    pub fn set_momentum_values(&mut self, alpha: f64, wins: i32, losses: i32) {
-        self.cfg.momentum_alpha = alpha;
-        self.cfg.momentum_wins = wins;
-        self.cfg.momentum_losses = losses;
+    pub fn set_momentum_alpha(&mut self, value: f64) {
+        self.momentum_alpha = value;
         self.update_momentum_refs();
     }
 
-    #[must_use]
-    pub fn with_momentum_values(mut self, alpha: f64, wins: i32, losses: i32) -> Self {
-        self.set_momentum_values(alpha, wins, losses);
-        self
+    pub fn set_momentum_wins(&mut self, value: i32) {
+        self.momentum_wins = value;
+        self.update_momentum_refs();
+    }
+
+    pub fn set_momentum_losses(&mut self, value: i32) {
+        self.momentum_losses = value;
+        self.update_momentum_refs();
     }
 
     fn update_momentum_refs(&mut self) {
-        let (win, loss) = calc_momentum_refs(
-            self.cfg.momentum_alpha,
-            self.cfg.momentum_wins,
-            self.cfg.momentum_losses,
-        );
+        let (win, loss) = calc_momentum_refs(self.momentum_alpha, self.momentum_wins, self.momentum_losses);
         self.momentum_ref_win = win;
         self.momentum_ref_loss = loss;
+    }
+}
+
+impl GameConfig {
+    #[must_use]
+    pub const fn with_logistic_scale(self, value: f64) -> Self {
+        Self {
+            logistic_scale: value,
+            exponential_scale: calc_exponential_scale(value),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_momentum_values(self, momentum_alpha: f64, momentum_wins: i32, momentum_losses: i32) -> Self {
+        let (momentum_ref_win, momentum_ref_loss) =
+            calc_momentum_refs(momentum_alpha, momentum_wins, momentum_losses);
+
+        Self {
+            momentum_alpha,
+            momentum_wins,
+            momentum_losses,
+            momentum_ref_win,
+            momentum_ref_loss,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_momentum_alpha(self, value: f64) -> Self {
+        let (momentum_ref_win, momentum_ref_loss) =
+            calc_momentum_refs(value, self.momentum_wins, self.momentum_losses);
+
+        Self {
+            momentum_alpha: value,
+            momentum_ref_win,
+            momentum_ref_loss,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_momentum_wins(self, value: i32) -> Self {
+        let (momentum_ref_win, momentum_ref_loss) =
+            calc_momentum_refs(self.momentum_alpha, value, self.momentum_losses);
+
+        Self {
+            momentum_wins: value,
+            momentum_ref_win,
+            momentum_ref_loss,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_momentum_losses(self, value: i32) -> Self {
+        let (momentum_ref_win, momentum_ref_loss) =
+            calc_momentum_refs(self.momentum_alpha, self.momentum_wins, value);
+
+        Self {
+            momentum_wins: value,
+            momentum_ref_win,
+            momentum_ref_loss,
+            ..self
+        }
     }
 }
 

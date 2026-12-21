@@ -23,7 +23,6 @@ foldhash = "0.2.0"
 getset = "0.1.7"
 ordered-float = "5.5.0"
 strum = { version = "0.28.0", features = ["derive"] }
-paste = "1.0.15"
 
 [dev-dependencies]
 commander_tournament_core = { path = ".", features = ["dev"] }
