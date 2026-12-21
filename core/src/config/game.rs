@@ -5,6 +5,7 @@ use crate::game::POD_SIZE;
 #[derive(Debug, serde::Deserialize)]
 #[serde(default)]
 struct RawGameConfig {
+    #[serde(alias = "starting_elo")]
     initial_elo: f64,
     logistic_scale: f64,
     initial_k: f64,
