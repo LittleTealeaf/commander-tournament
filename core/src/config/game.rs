@@ -35,21 +35,33 @@ impl Default for RawGameConfig {
 
 impl From<RawGameConfig> for GameConfig {
     fn from(value: RawGameConfig) -> Self {
+        let RawGameConfig {
+            initial_elo,
+            logistic_scale,
+            initial_k,
+            base_k,
+            calibration_games,
+            momentum_alpha,
+            momentum_k,
+            momentum_wins,
+            momentum_losses,
+        } = value;
         let (momentum_ref_win, momentum_ref_loss) =
-            calc_momentum_refs(value.momentum_alpha, value.momentum_wins, value.momentum_losses);
+            calc_momentum_refs(momentum_alpha, momentum_wins, momentum_losses);
+        let exponential_scale = calc_exponential_scale(logistic_scale);
         Self {
-            initial_elo: value.initial_elo,
-            logistic_scale: value.logistic_scale,
-            initial_k: value.initial_k,
-            base_k: value.base_k,
-            calibration_games: value.calibration_games,
-            momentum_k: value.momentum_k,
-            momentum_alpha: value.momentum_alpha,
-            momentum_wins: value.momentum_wins,
-            momentum_losses: value.momentum_losses,
+            initial_elo,
+            logistic_scale,
+            initial_k,
+            base_k,
+            calibration_games,
+            momentum_alpha,
+            momentum_k,
+            momentum_wins,
+            momentum_losses,
             momentum_ref_win,
             momentum_ref_loss,
-            exponential_scale: calc_exponential_scale(value.logistic_scale),
+            exponential_scale,
         }
     }
 }
