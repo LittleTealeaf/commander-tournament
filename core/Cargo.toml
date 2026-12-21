@@ -11,7 +11,7 @@ dev = ["dep:rand", "dep:rand_chacha", "dep:ron", "tsv"]
 tsv = []
 
 [dependencies]
-itertools = "0.15.0"
+itertools = "0.16.0"
 serde = { version = "1.0.228", features = ["derive"] }
 thiserror = "2.0.18"
 ron = { version = "0.12.1", optional = true }
