@@ -60,13 +60,13 @@ pub(super) fn create_match<'a>(
         }
     }
 
-    let player_ids = if config.reorder_players {
+    let game_players = if config.reorder_players {
         reorder_players(game_players)
     } else {
-        game_players.map(|p| p.id())
+        game_players
     };
 
-    tourn.create_match(player_ids)
+    Ok(tourn.create_match_players_from_registered(game_players))
 }
 
 fn build_candidates<'a>(
