@@ -51,12 +51,15 @@ pub enum MatchHistoryMsg {
     CancelDelete,
     #[from(ignore)]
     ConfirmDelete(usize),
+    #[from(ignore)]
+    InspectDeck(PlayerId),
     OpenImport,
 }
 
 #[derive(Debug, Clone)]
 pub enum MatchHistoryOut {
     DeleteGame(usize),
+    InspectDeck(PlayerId),
     OpenImport,
 }
 
@@ -121,6 +124,7 @@ impl Model for MatchHistoryState {
                 self.confirm_delete = None;
                 Signal::out(MatchHistoryOut::DeleteGame(gid)).ok()
             }
+            MatchHistoryMsg::InspectDeck(id) => Signal::out(MatchHistoryOut::InspectDeck(id)).ok(),
             MatchHistoryMsg::OpenImport => Signal::out(MatchHistoryOut::OpenImport).ok(),
         }
     }
@@ -315,19 +319,20 @@ fn render_match_row<'a>(
     confirming_delete: bool,
 ) -> Element<'a, MatchHistoryMsg> {
     let mut winner_tracked = false;
-    let mut winner_entry: Option<(String, f64)> = None;
-    let mut loser_entries: Vec<(String, f64)> = Vec::with_capacity(3);
+    let mut winner_entry: Option<(PlayerId, String, f64)> = None;
+    let mut loser_entries: Vec<(PlayerId, String, f64)> = Vec::with_capacity(3);
 
     for player in record.players() {
+        let pid = player.id();
         let name = tournament
-            .get_player_display_name(&player.id())
-            .unwrap_or_else(|| format!("Deck {:?}", player.id()));
+            .get_player_display_name(&pid)
+            .unwrap_or_else(|| format!("Deck {pid:?}"));
 
-        if !winner_tracked && player.id() == record.winner() {
+        if !winner_tracked && pid == record.winner() {
             winner_tracked = true;
-            winner_entry = Some((name, *player.elo_win()));
+            winner_entry = Some((pid, name, *player.elo_win()));
         } else {
-            loser_entries.push((name, *player.elo_loss()));
+            loser_entries.push((pid, name, *player.elo_loss()));
         }
     }
 
@@ -339,10 +344,16 @@ fn render_match_row<'a>(
     )
     .width(Length::Fixed(48.0));
 
-    let winner_col: Element<'a, MatchHistoryMsg> = if let Some((name, delta)) = winner_entry {
+    let winner_col: Element<'a, MatchHistoryMsg> = if let Some((pid, name, delta)) = winner_entry {
+        let is_registered = tournament.get_registered_player(pid).is_some();
+        let name_btn = button(text(name).font(FONT_BOLD).size(14).color(COLORS.text))
+            .padding([1, 4])
+            .style(style::icon_button)
+            .on_press_maybe(is_registered.then_some(MatchHistoryMsg::InspectDeck(pid)));
+
         row![
             text(md::MD_CROWN_OUTLINE).size(15).color(COLORS.green),
-            text(name).font(FONT_BOLD).size(14).color(COLORS.text),
+            name_btn,
             pill(format!("+{delta:.1}"), COLORS.green),
         ]
         .spacing(8)
@@ -354,16 +365,22 @@ fn render_match_row<'a>(
 
     let losers_row = loser_entries
         .into_iter()
-        .fold(row![].spacing(16).align_y(Vertical::Center), |r, (name, loss)| {
-            r.push(
-                row![
-                    text(name).size(12).color(COLORS.subtext1),
-                    text(format!("-{loss:.1}")).size(11).color(COLORS.red),
-                ]
-                .spacing(4)
-                .align_y(Vertical::Center),
-            )
-        })
+        .fold(
+            row![].spacing(16).align_y(Vertical::Center),
+            |r, (pid, name, loss)| {
+                let is_registered = tournament.get_registered_player(pid).is_some();
+                let name_btn = button(text(name).size(12).color(COLORS.subtext1))
+                    .padding([1, 4])
+                    .style(style::icon_button)
+                    .on_press_maybe(is_registered.then_some(MatchHistoryMsg::InspectDeck(pid)));
+
+                r.push(
+                    row![name_btn, text(format!("-{loss:.1}")).size(11).color(COLORS.red),]
+                        .spacing(4)
+                        .align_y(Vertical::Center),
+                )
+            },
+        )
         .wrap();
 
     let details = column![winner_col, losers_row].spacing(6).width(Length::Fill);

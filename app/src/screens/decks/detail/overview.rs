@@ -20,7 +20,7 @@ use crate::{
     style::{self, COLORS, color_accent},
 };
 
-use super::super::DecksMsg;
+use super::DeckDetailMsg;
 use super::matches::render_recent_matches_card;
 
 pub(super) fn render_overview_tab<'a>(
@@ -29,7 +29,7 @@ pub(super) fn render_overview_tab<'a>(
     seat_games: &[u32; 4],
     seat_wins: &[u32; 4],
     deck_games: &[(usize, &'a GameRecord)],
-) -> Element<'a, DecksMsg> {
+) -> Element<'a, DeckDetailMsg> {
     let id = player.id();
     let stats = player.stats();
 
@@ -111,7 +111,7 @@ pub(super) fn render_overview_tab<'a>(
     .into()
 }
 
-fn render_seat_breakdown<'a>(seat_games: &[u32; 4], seat_wins: &[u32; 4]) -> Element<'a, DecksMsg> {
+fn render_seat_breakdown<'a>(seat_games: &[u32; 4], seat_wins: &[u32; 4]) -> Element<'a, DeckDetailMsg> {
     let mut rows = column![
         text("Turn-Order Seat Performance")
             .font(FONT_BOLD)
@@ -170,7 +170,7 @@ fn render_seat_breakdown<'a>(seat_games: &[u32; 4], seat_wins: &[u32; 4]) -> Ele
         .into()
 }
 
-fn render_color_matchups<'a>(tournament: &Tournament, id: PlayerId) -> Element<'a, DecksMsg> {
+fn render_color_matchups<'a>(tournament: &Tournament, id: PlayerId) -> Element<'a, DeckDetailMsg> {
     let color_perf = tournament
         .analytics()
         .player_vs_color_performance(id)
@@ -223,7 +223,7 @@ fn render_color_matchups<'a>(tournament: &Tournament, id: PlayerId) -> Element<'
         .into()
 }
 
-fn render_notable_opponents<'a>(tournament: &'a Tournament, id: PlayerId) -> Element<'a, DecksMsg> {
+fn render_notable_opponents<'a>(tournament: &'a Tournament, id: PlayerId) -> Element<'a, DeckDetailMsg> {
     let mut matchups: Vec<(RegisteredPlayer<'a>, MatchPerformance)> = tournament
         .analytics()
         .player_vs_player_performance(id)
@@ -302,12 +302,12 @@ fn opponent_matchup_row(
     opp: RegisteredPlayer<'_>,
     perf: MatchPerformance,
     accent: catppuccin::Color,
-) -> Element<'_, DecksMsg> {
+) -> Element<'_, DeckDetailMsg> {
     row![
         button(text(opp.info().display_name()).size(12).color(COLORS.text))
             .padding([2, 4])
             .style(style::icon_button)
-            .on_press(DecksMsg::OpenDetail(opp.id())),
+            .on_press(DeckDetailMsg::OpenDeck(opp.id())),
         space::horizontal(),
         text(format!("{}-{}-{}", perf.wins(), perf.losses(), perf.draws()))
             .font(FONT_MEDIUM)

@@ -19,7 +19,7 @@ use crate::{
     models::tournament::TournamentModel,
     screens::{
         ScreenKind,
-        decks::{DecksMsg, DecksOut, DecksState},
+        decks::{DeckDetailMsg, DeckDetailOut, DeckDetailState, DecksMsg, DecksOut, DecksState},
         history::{MatchHistoryMsg, MatchHistoryOut, MatchHistoryState},
         import::{ImportMsg, ImportOut, ImportState},
         overview::{OverviewMsg, OverviewOut, OverviewState},
@@ -34,6 +34,7 @@ pub struct AppView {
     sidebar_collapsed: bool,
     screen: ScreenKind,
     import_open: bool,
+    deck_detail: Option<DeckDetailState>,
     overview: OverviewState,
     play: PlayState,
     decks: DecksState,
@@ -52,6 +53,10 @@ pub enum AppViewMsg {
     SaveFileAs,
     OpenImport,
     CloseImport,
+    #[from(ignore)]
+    OpenDeckDetail(PlayerId),
+    CloseDeckDetail,
+    DeckDetail(DeckDetailMsg),
     Overview(OverviewMsg),
     Play(PlayMsg),
     Decks(DecksMsg),
@@ -101,49 +106,83 @@ impl Model for AppView {
             AppViewMsg::SetScreen(screen_kind) => {
                 self.screen = screen_kind;
                 self.import_open = false;
+                self.deck_detail = None;
                 Signal::done()
             }
-            AppViewMsg::NewFile => Signal::out(AppViewOut::NewFile).ok(),
-            AppViewMsg::OpenFile => Signal::out(AppViewOut::OpenFile).ok(),
+            AppViewMsg::NewFile => {
+                self.deck_detail = None;
+                Signal::out(AppViewOut::NewFile).ok()
+            }
+            AppViewMsg::OpenFile => {
+                self.deck_detail = None;
+                Signal::out(AppViewOut::OpenFile).ok()
+            }
             AppViewMsg::SaveFile => Signal::out(AppViewOut::SaveFile).ok(),
             AppViewMsg::SaveFileAs => Signal::out(AppViewOut::SaveFileAs).ok(),
             AppViewMsg::OpenImport => {
                 self.import_open = true;
+                self.deck_detail = None;
                 Signal::done()
             }
             AppViewMsg::CloseImport => {
                 self.import_open = false;
                 Signal::done()
             }
+            AppViewMsg::OpenDeckDetail(id) => {
+                self.import_open = false;
+                self.deck_detail = Some(DeckDetailState::new(id, self.screen));
+                Signal::done()
+            }
+            AppViewMsg::CloseDeckDetail => {
+                self.deck_detail = None;
+                Signal::done()
+            }
+            AppViewMsg::DeckDetail(msg) => {
+                let Some(detail) = &mut self.deck_detail else {
+                    return Signal::done();
+                };
+                detail.map_update(msg, context, |out| {
+                    Ok(match out {
+                        DeckDetailOut::Close => Signal::msg(AppViewMsg::CloseDeckDetail),
+                        DeckDetailOut::UpdateDeck(id, info) => Signal::out(AppViewOut::UpdateDeck(id, info)),
+                        DeckDetailOut::DeleteDeck(id) => Signal::out(AppViewOut::DeleteDeck(id)),
+                        DeckDetailOut::MergeDecks { target, other } => {
+                            Signal::out(AppViewOut::MergeDecks { target, other })
+                        }
+                        DeckDetailOut::PracticeDeck(id) => {
+                            Signal::msg(AppViewMsg::SetScreen(ScreenKind::Play))
+                                .chain(Signal::msg(AppViewMsg::Play(PlayMsg::PracticeDeck(id))))
+                        }
+                    })
+                })
+            }
             AppViewMsg::Overview(msg) => self.overview.map_update(msg, context, |out| {
                 Ok(match out {
-                    OverviewOut::InspectDeck(id) => Signal::msg(AppViewMsg::SetScreen(ScreenKind::Decks))
-                        .chain(Signal::msg(AppViewMsg::Decks(DecksMsg::OpenDetail(id)))),
+                    OverviewOut::InspectDeck(id) => Signal::msg(AppViewMsg::OpenDeckDetail(id)),
                     OverviewOut::GoToPlay => Signal::msg(AppViewMsg::SetScreen(ScreenKind::Play)),
                 })
             }),
             AppViewMsg::Play(msg) => self.play.map_update(msg, context, |out| {
                 Ok(match out {
                     PlayOut::RecordGame(record) => Signal::out(AppViewOut::RecordGame(record)),
-                    PlayOut::InspectDeck(id) => Signal::msg(AppViewMsg::SetScreen(ScreenKind::Decks))
-                        .chain(Signal::msg(AppViewMsg::Decks(DecksMsg::OpenDetail(id)))),
+                    PlayOut::InspectDeck(id) => Signal::msg(AppViewMsg::OpenDeckDetail(id)),
                 })
             }),
             AppViewMsg::Decks(msg) => self.decks.map_update(msg, context, |out| {
                 Ok(match out {
+                    DecksOut::InspectDeck(id) => Signal::msg(AppViewMsg::OpenDeckDetail(id)),
                     DecksOut::RegisterDeck(info) => Signal::out(AppViewOut::RegisterDeck(info)),
                     DecksOut::UpdateDeck(id, info) => Signal::out(AppViewOut::UpdateDeck(id, info)),
                     DecksOut::DeleteDeck(id) => Signal::out(AppViewOut::DeleteDeck(id)),
                     DecksOut::MergeDecks { target, other } => {
                         Signal::out(AppViewOut::MergeDecks { target, other })
                     }
-                    DecksOut::PracticeDeck(id) => Signal::msg(AppViewMsg::SetScreen(ScreenKind::Play))
-                        .chain(Signal::msg(AppViewMsg::Play(PlayMsg::PracticeDeck(id)))),
                 })
             }),
             AppViewMsg::History(msg) => self.history.map_update(msg, context, |out| {
                 Ok(match out {
                     MatchHistoryOut::DeleteGame(gid) => Signal::out(AppViewOut::DeleteGame(gid)),
+                    MatchHistoryOut::InspectDeck(id) => Signal::msg(AppViewMsg::OpenDeckDetail(id)),
                     MatchHistoryOut::OpenImport => Signal::msg(AppViewMsg::OpenImport),
                 })
             }),
@@ -171,8 +210,18 @@ impl Model for AppView {
 
 impl Component for AppView {
     fn render<'a>(&'a self, context: Self::Context<'a>) -> iced::Element<'a, Self::Message> {
+        let deck_detail_open = !self.import_open
+            && self.deck_detail.as_ref().is_some_and(|detail| {
+                context
+                    .tournament()
+                    .and_then(|t| t.get_registered_player(detail.deck_id()))
+                    .is_some()
+            });
+
         let screen_view: iced::Element<'a, AppViewMsg> = if self.import_open {
             self.import.view_into(context)
+        } else if deck_detail_open && let Some(detail) = &self.deck_detail {
+            detail.view_into(context)
         } else {
             match self.screen {
                 ScreenKind::Overview => self.overview.view_into(context),
@@ -184,7 +233,7 @@ impl Component for AppView {
         };
 
         let main_column = column![
-            topbar(self.screen, self.import_open, context),
+            topbar(self.screen, self.import_open, deck_detail_open, context),
             scrollable(container(screen_view).width(Length::Fill).padding(20))
                 .width(Length::Fill)
                 .height(Length::Fill),
@@ -260,6 +309,7 @@ fn sidebar(active: ScreenKind, collapsed: bool) -> iced::Element<'static, AppVie
 fn topbar(
     active: ScreenKind,
     import_open: bool,
+    deck_detail_open: bool,
     context: &TournamentModel,
 ) -> iced::Element<'static, AppViewMsg> {
     let (status_label, status_accent) = if context.tournament().is_none() {
@@ -273,6 +323,8 @@ fn topbar(
     let status_badge = pill(status_label, status_accent);
     let title = if import_open {
         "Import Games".to_owned()
+    } else if deck_detail_open {
+        "Deck Details".to_owned()
     } else {
         active.to_string()
     };

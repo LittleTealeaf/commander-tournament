@@ -12,14 +12,14 @@ use crate::{
     style::{self, COLORS},
 };
 
-use super::super::DecksMsg;
+use super::DeckDetailMsg;
 
 pub(super) fn render_matches_tab<'a>(
     tournament: &'a Tournament,
     id: PlayerId,
     deck_games: &[(usize, &'a GameRecord)],
     paginator: &'a Paginator,
-) -> Element<'a, DecksMsg> {
+) -> Element<'a, DeckDetailMsg> {
     if deck_games.is_empty() {
         return container(
             text("This deck hasn't played any matches yet.")
@@ -45,7 +45,7 @@ pub(super) fn render_matches_tab<'a>(
         })
         .width(Length::Fill);
 
-    column![rows, paginator.view(total).map(DecksMsg::DetailPaginator)]
+    column![rows, paginator.view(total).map(DeckDetailMsg::Paginator)]
         .spacing(12)
         .width(Length::Fill)
         .into()
@@ -56,7 +56,7 @@ pub(super) fn render_recent_matches_card<'a>(
     id: PlayerId,
     deck_games: &[(usize, &'a GameRecord)],
     limit: usize,
-) -> Element<'a, DecksMsg> {
+) -> Element<'a, DeckDetailMsg> {
     let mut col = column![
         row![
             text("Recent Matches").font(FONT_BOLD).size(15).color(COLORS.text),
@@ -95,7 +95,7 @@ fn render_deck_match_row<'a>(
     id: PlayerId,
     gid: usize,
     record: &GameRecord,
-) -> Element<'a, DecksMsg> {
+) -> Element<'a, DeckDetailMsg> {
     let won = record.winner() == id;
     let delta = record.get_player_elo_change(id).unwrap_or(0.0);
     let old_elo = record
@@ -127,7 +127,7 @@ fn render_deck_match_row<'a>(
                 )
                 .padding([1, 4])
                 .style(style::icon_button)
-                .on_press(DecksMsg::OpenDetail(pid)),
+                .on_press(DeckDetailMsg::OpenDeck(pid)),
             )
         })
         .wrap();
