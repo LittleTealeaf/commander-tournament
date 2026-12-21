@@ -1,6 +1,8 @@
-mod detail;
+pub mod detail;
 mod editor;
 mod list;
+
+pub use self::detail::{DeckDetailMsg, DeckDetailOut, DeckDetailState, DetailTab};
 
 use commander_tournament_core::{
     player::{
@@ -44,9 +46,6 @@ pub struct DecksState {
     sort_asc: bool,
     paginator: Paginator,
     editor: Option<DeckEditor>,
-    selected_deck: Option<PlayerId>,
-    detail_tab: DetailTab,
-    detail_paginator: Paginator,
 }
 
 impl Default for DecksState {
@@ -64,23 +63,8 @@ impl Default for DecksState {
             sort_asc: false,
             paginator: Paginator::default(),
             editor: None,
-            selected_deck: None,
-            detail_tab: DetailTab::Overview,
-            detail_paginator: Paginator::compact(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::VariantArray, derive_more::Display)]
-pub enum DetailTab {
-    #[default]
-    Overview,
-    #[display("vs. Decks")]
-    VsDecks,
-    #[display("vs. Identities")]
-    VsIdentities,
-    #[display("Match History")]
-    Matches,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, derive_more::Display)]
@@ -162,16 +146,9 @@ pub enum DecksMsg {
     ClearFilters,
     Paginator(PaginatorMsg),
 
-    // Deck detail sub-screen
+    // Deck inspection (delegated to standalone detail overlay)
     #[from(ignore)]
     OpenDetail(PlayerId),
-    CloseDetail,
-    #[from(ignore)]
-    SetDetailTab(DetailTab),
-    #[from(ignore)]
-    DetailPaginator(PaginatorMsg),
-    #[from(ignore)]
-    PracticeDeck(PlayerId),
 
     // Quick row actions
     #[from(ignore)]
@@ -189,11 +166,11 @@ pub enum DecksMsg {
 
 #[derive(Debug, Clone)]
 pub enum DecksOut {
+    InspectDeck(PlayerId),
     RegisterDeck(PlayerInfo),
     UpdateDeck(PlayerId, PlayerInfo),
     DeleteDeck(PlayerId),
     MergeDecks { target: PlayerId, other: PlayerId },
-    PracticeDeck(PlayerId),
 }
 
 impl Model for DecksState {
@@ -296,28 +273,7 @@ impl Model for DecksState {
                 Signal::done()
             }
             DecksMsg::Paginator(msg) => self.paginator.empty_update(msg, 0),
-            DecksMsg::OpenDetail(id) => {
-                self.selected_deck = Some(id);
-                self.detail_tab = DetailTab::Overview;
-                self.detail_paginator.reset();
-                self.editor = None;
-                Signal::done()
-            }
-            DecksMsg::CloseDetail => {
-                self.selected_deck = None;
-                self.editor = None;
-                Signal::done()
-            }
-            DecksMsg::SetDetailTab(tab) => {
-                self.detail_tab = tab;
-                self.detail_paginator.reset();
-                Signal::done()
-            }
-            DecksMsg::DetailPaginator(msg) => {
-                let _ = self.detail_paginator.update(msg, 0)?;
-                Signal::done()
-            }
-            DecksMsg::PracticeDeck(id) => Signal::out(DecksOut::PracticeDeck(id)).ok(),
+            DecksMsg::OpenDetail(id) => Signal::out(DecksOut::InspectDeck(id)).ok(),
             DecksMsg::OpenMoxfield(url) => {
                 if let Err(err) = opener::open(&url) {
                     log::warn!("Failed to open Moxfield link {url}: {err}");
@@ -357,7 +313,7 @@ impl Model for DecksState {
                     Ok(match out {
                         DeckEditorOut::Close => Signal::msg(DecksMsg::CloseEditor),
                         DeckEditorOut::Delete(id) => {
-                            Signal::out(DecksOut::DeleteDeck(id)).chain(Signal::msg(DecksMsg::CloseDetail))
+                            Signal::out(DecksOut::DeleteDeck(id)).chain(Signal::msg(DecksMsg::CloseEditor))
                         }
                         DeckEditorOut::Merge { target, other } => {
                             Signal::out(DecksOut::MergeDecks { target, other })
@@ -387,18 +343,6 @@ impl Component for DecksState {
                 None,
             );
         };
-
-        if let Some(deck_id) = self.selected_deck
-            && let Some(player) = tournament.get_registered_player(deck_id)
-        {
-            return detail::render_deck_detail(
-                tournament,
-                player,
-                self.detail_tab,
-                &self.detail_paginator,
-                self.editor.as_ref(),
-            );
-        }
 
         list::render_decks_list(self, tournament)
     }

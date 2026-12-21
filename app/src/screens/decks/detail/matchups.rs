@@ -16,13 +16,13 @@ use crate::{
     style::{self, COLORS},
 };
 
-use super::super::DecksMsg;
+use super::DeckDetailMsg;
 
 pub(super) fn render_vs_decks_tab<'a>(
     tournament: &'a Tournament,
     id: PlayerId,
     paginator: &'a Paginator,
-) -> Element<'a, DecksMsg> {
+) -> Element<'a, DeckDetailMsg> {
     let mut matchups: Vec<(RegisteredPlayer<'a>, MatchPerformance)> = tournament
         .analytics()
         .player_vs_player_performance(id)
@@ -95,7 +95,7 @@ pub(super) fn render_vs_decks_tab<'a>(
                         button(text(opp.info().display_name()).size(13).color(COLORS.text))
                             .padding([2, 4])
                             .style(style::icon_button)
-                            .on_press(DecksMsg::OpenDetail(opp.id())),
+                            .on_press(DeckDetailMsg::OpenDeck(opp.id())),
                         space::horizontal(),
                         container(mana_pips(opp.info().color_identity())).width(Length::Fixed(110.0)),
                         text(format!("{:.0}", opp.stats().elo()))
@@ -128,13 +128,13 @@ pub(super) fn render_vs_decks_tab<'a>(
         })
         .width(Length::Fill);
 
-    column![rows, paginator.view(total).map(DecksMsg::DetailPaginator)]
+    column![rows, paginator.view(total).map(DeckDetailMsg::Paginator)]
         .spacing(12)
         .width(Length::Fill)
         .into()
 }
 
-pub(super) fn render_vs_identities_tab(tournament: &Tournament, id: PlayerId) -> Element<'_, DecksMsg> {
+pub(super) fn render_vs_identities_tab(tournament: &Tournament, id: PlayerId) -> Element<'_, DeckDetailMsg> {
     let mut matchups: Vec<(ColorIdentity, MatchPerformance)> = tournament
         .analytics()
         .player_vs_identity_performance(id)

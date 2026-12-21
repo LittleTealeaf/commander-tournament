@@ -170,8 +170,10 @@ fn deck_detail_header_renders_tag_pills() -> anyhow::Result<()> {
         .get_player_id(&"Urza".to_owned())
         .ok_or_else(|| anyhow::anyhow!("Urza should be registered"))?;
 
-    let mut state = DecksState::default();
-    state.update(DecksMsg::OpenDetail(urza_id), &model)?;
+    let state = commander_tournament::screens::decks::DeckDetailState::new(
+        urza_id,
+        commander_tournament::screens::ScreenKind::Decks,
+    );
 
     let mut ui = simulator(state.view(&model));
     assert!(ui.find("Urza").is_ok(), "detail header should render deck name");
