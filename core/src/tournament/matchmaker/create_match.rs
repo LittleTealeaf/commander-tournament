@@ -208,6 +208,5 @@ const fn should_trim_candidates(total: usize, filtered: usize, left: usize) -> b
     //left * (total + total - left) > 2 * total + left * (filtered + filtered - left)
     // left * (2 * total / left + 2 * filtered - left)
     // left * (2 * (total / left + filtered) - left)
-
-    total > (total / left + filtered)
+    total * left > total + filtered * left
 }
