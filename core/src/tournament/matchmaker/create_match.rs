@@ -47,12 +47,12 @@ pub(super) fn create_match<'a>(
     for (i, slot) in remaining_slots.iter_mut().enumerate() {
         let candidates_len = candidates.len();
         let deprioritize_unranked = count_unranked >= max_unranked && ranked_candidates < candidates_len;
-        // if deprioritize_unranked
-        //     && ranked_candidates >= POD_SIZE - i
-        //     && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
-        // {
-        //     candidates.retain(|_, c| !c.entry.stats().is_unranked());
-        // }
+        if deprioritize_unranked
+            && ranked_candidates >= POD_SIZE - i
+            && should_trim_candidates(candidates_len, ranked_candidates, POD_SIZE - i)
+        {
+            candidates.retain(|_, c| !c.entry.stats().is_unranked());
+        }
         let deprioritize_precon = count_precon >= config.max_precon && non_precon_candidates < candidates_len;
         if deprioritize_precon
             && non_precon_candidates >= POD_SIZE - i
