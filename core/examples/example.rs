@@ -47,17 +47,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // 3. Tournament construction and configuration
-    let game_config = GameConfig {
-        initial_elo: 1500.0,
-        logistic_scale: 400.0,
-        initial_k: 28.0,
-        base_k: 14.0,
-        calibration_games: 6,
-        momentum_alpha: 0.25,
-        momentum_k: 20.0,
-        momentum_wins: 4,
-        momentum_losses: 6,
-    };
+    let game_config = GameConfig::default()
+        .with_initial_elo(1500.0)
+        .with_logistic_scale(400.0)
+        .with_initial_k(28.0)
+        .with_base_k(14.0)
+        .with_calibration_games(6)
+        .with_momentum_values(0.25, 4, 6)
+        .with_momentum_k(20.0);
     let matchmaker_config = MatchmakerConfig {
         elo_range: 100.0,
         min_pool_size: 5,

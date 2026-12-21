@@ -183,7 +183,7 @@ mod tests {
     fn deserialize_configures_default_stats() {
         let mut tourn = Tournament::sample_game();
         let mut config = tourn.game_config().clone();
-        config.initial_elo += 1500.0;
+        config.set_initial_elo(config.initial_elo() + 1500.0);
         tourn.set_game_config(config).unwrap();
         let starting_elo = tourn.default_stats().elo();
 

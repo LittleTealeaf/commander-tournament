@@ -18,7 +18,7 @@ pub struct GameRecord {
 
 impl GameRecord {
     pub fn new(matchup: Matchup, winner: PlayerId) -> Result<Self, TournamentError> {
-        if !matchup.ids().contains(&winner) {
+        if !matchup.has_player(winner) {
             return Err(TournamentError::PlayerNotInMatch(winner));
         }
 

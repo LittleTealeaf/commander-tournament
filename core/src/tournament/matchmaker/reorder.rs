@@ -1,12 +1,9 @@
 use core::cmp::Reverse;
 
-use crate::{
-    game::POD_SIZE,
-    player::{PlayerId, RegisteredPlayer},
-};
+use crate::{game::POD_SIZE, player::RegisteredPlayer};
 
-struct PlayerEntry {
-    id: PlayerId,
+struct PlayerEntry<'a> {
+    player: RegisteredPlayer<'a>,
     orig_idx: usize,
     seats: [u32; POD_SIZE],
 }
@@ -18,7 +15,7 @@ struct BestPick {
     seat: usize,
 }
 
-pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [PlayerId; POD_SIZE] {
+pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [RegisteredPlayer<'_>; POD_SIZE] {
     let mut orig_idx = 0usize;
     let mut entries = players.map(|p| {
         let seats_played = p.stats().seats_played();
@@ -27,7 +24,7 @@ pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [Pla
             seats_played.into_iter().max().unwrap_or(first)
         };
         let entry = PlayerEntry {
-            id: p.id(),
+            player: p,
             orig_idx,
             seats: seats_played.map(|i| max - i),
         };
@@ -35,7 +32,7 @@ pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [Pla
         entry
     });
 
-    let mut seats = players.map(|p| p.id());
+    let mut seats = players;
     let mut claimed = [false; POD_SIZE];
 
     for remaining in (1..=POD_SIZE).rev() {
@@ -74,7 +71,7 @@ pub(super) fn reorder_players(players: [RegisteredPlayer<'_>; POD_SIZE]) -> [Pla
             seats.get_mut(winner.seat),
             claimed.get_mut(winner.seat),
         ) {
-            *dest = entry.id;
+            *dest = entry.player;
             *flag = true;
         }
 
