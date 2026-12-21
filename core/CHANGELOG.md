@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.9.0...commander_tournament_core-v2.9.1) (2026-12-21)
+
+
+### Performance Improvements
+
+* Match Optimizations ([#295](https://github.com/LittleTealeaf/commander-tournament/issues/295)) ([e19e03e](https://github.com/LittleTealeaf/commander-tournament/commit/e19e03e79369ba3112d413e97c3fa603f56f975f))
+
 ## [2.9.0](https://github.com/LittleTealeaf/commander-tournament/compare/commander_tournament_core-v2.8.0...commander_tournament_core-v2.9.0) (2026-12-19)
 
 
