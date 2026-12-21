@@ -6,7 +6,7 @@ use crate::{
     game::{POD_SIZE, matchup::Matchup, record::GameRecord},
     player::{LazyRegisteredPlayer, PlayerId, RegisteredPlayer},
     tournament::{Tournament, matchmaker::reorder::reorder_players},
-    utils::{DeterministicHasher, FastMap},
+    utils::FastMap,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -78,7 +78,8 @@ fn build_candidates<'a>(
     let target_id = player.id();
     let elo = player.stats().elo();
 
-    let mut candidates = FastMap::with_capacity_and_hasher(config.min_pool_size, DeterministicHasher);
+    let mut pool = Vec::with_capacity(config.min_pool_size);
+    // let mut candidates = FastMap::with_capacity_and_hasher(config.min_pool_size, DeterministicHasher);
     let mut outliers = Vec::new();
 
     let valid_players = tourn
@@ -92,24 +93,26 @@ fn build_candidates<'a>(
 
     for entry in valid_players {
         if (entry.stats().elo() - elo).abs() <= config.elo_range {
-            candidates.insert(entry.id(), Candidate { played: 0, entry });
-        } else if candidates.len() < config.min_pool_size {
+            pool.push(entry);
+        } else if pool.len() < config.min_pool_size {
             outliers.push(entry);
         }
     }
 
-    let needed = config.min_pool_size.saturating_sub(candidates.len());
+    let needed = config.min_pool_size.saturating_sub(pool.len());
     if needed > 0 && !outliers.is_empty() {
         let nth = needed.min(outliers.len()).saturating_sub(1);
         outliers.select_nth_unstable_by_key(nth, |entry| {
             (NotNan::new((entry.stats().elo() - elo).abs()).ok(), entry.id())
         });
 
-        // candidates is already sized up to min, so .extend() adds overhead cost
-        for entry in outliers.into_iter().take(needed) {
-            candidates.insert(entry.id(), Candidate { played: 0, entry });
-        }
+        pool.extend(outliers.into_iter().take(needed));
     }
+
+    let mut candidates = FastMap::from_iter(
+        pool.into_iter()
+            .map(|entry| (entry.id(), Candidate { played: 0, entry })),
+    );
 
     record_played_games(tourn.games(), &mut candidates, target_id);
     candidates
