@@ -52,7 +52,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           components: rustfmt
       - name: Check Formatting
@@ -68,7 +68,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Clippy
-        uses: LittleTealeaf/github-actions/cargo-clippy@d25e58947cd0af2cbca6b3ec9ee8f47e7a786e30 # v1.5.0
+        uses: LittleTealeaf/github-actions/cargo-clippy@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
 
   compat-fixture:
     name: Compat Fixture Check
@@ -89,7 +89,7 @@ jobs:
         run: git fetch origin "${{ github.base_ref }}"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           toolchain: stable
           cache-key: compat-fixture
@@ -239,7 +239,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           toolchain: stable
           cache-key: feature-check
@@ -266,12 +266,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           toolchain: stable
           cache-key: test-${{ matrix.os }}
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: nextest
       - name: Run Workspace & Example Tests
@@ -290,11 +290,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache-key: coverage-${{ matrix.workspace }}
       - name: Run Cargo Test Coverage
-        uses: LittleTealeaf/github-actions/cargo-test-coverage@d25e58947cd0af2cbca6b3ec9ee8f47e7a786e30 # v1.5.0
+        uses: LittleTealeaf/github-actions/cargo-test-coverage@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
         with:
           workspace: ${{ matrix.workspace }}
 
@@ -308,7 +308,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Measure Binary Size
-        uses: LittleTealeaf/github-actions/cargo-binary-size@d25e58947cd0af2cbca6b3ec9ee8f47e7a786e30 # v1.5.0
+        uses: LittleTealeaf/github-actions/cargo-binary-size@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
         with:
           cargo-args: |
             --release -p commander_tournament
@@ -327,7 +327,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Gungraun Benchmarks
-        uses: LittleTealeaf/github-actions/cargo-gungraun@d25e58947cd0af2cbca6b3ec9ee8f47e7a786e30 # v1.5.0
+        uses: LittleTealeaf/github-actions/cargo-gungraun@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
         with:
           cargo-args: -p commander_tournament_core
 
