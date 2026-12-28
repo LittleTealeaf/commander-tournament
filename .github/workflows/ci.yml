@@ -68,7 +68,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Clippy
-        uses: LittleTealeaf/github-actions/cargo-clippy@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
+        uses: LittleTealeaf/github-actions/cargo-clippy@4fcabd2495b1a5a1feb715ae83e73faec6d96bb6 # v1.7.0
 
   compat-fixture:
     name: Compat Fixture Check
@@ -271,7 +271,7 @@ jobs:
           toolchain: stable
           cache-key: test-${{ matrix.os }}
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest
       - name: Run Workspace & Example Tests
@@ -294,7 +294,7 @@ jobs:
         with:
           cache-key: coverage-${{ matrix.workspace }}
       - name: Run Cargo Test Coverage
-        uses: LittleTealeaf/github-actions/cargo-test-coverage@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
+        uses: LittleTealeaf/github-actions/cargo-test-coverage@4fcabd2495b1a5a1feb715ae83e73faec6d96bb6 # v1.7.0
         with:
           workspace: ${{ matrix.workspace }}
 
@@ -308,7 +308,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Measure Binary Size
-        uses: LittleTealeaf/github-actions/cargo-binary-size@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
+        uses: LittleTealeaf/github-actions/cargo-binary-size@4fcabd2495b1a5a1feb715ae83e73faec6d96bb6 # v1.7.0
         with:
           cargo-args: |
             --release -p commander_tournament
@@ -327,7 +327,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run Gungraun Benchmarks
-        uses: LittleTealeaf/github-actions/cargo-gungraun@90865f655d35cc783d45a4283d09d915b929f976 # v1.6.1
+        uses: LittleTealeaf/github-actions/cargo-gungraun@4fcabd2495b1a5a1feb715ae83e73faec6d96bb6 # v1.7.0
         with:
           cargo-args: -p commander_tournament_core
 
